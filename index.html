@@ -1,0 +1,1711 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080a0d">
+<title>盯盘工作台</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#080a0d; --panel:#0c1015; --panel2:#121820;
+  --line:#1e2530; --line2:#171d25;
+  --ink:#e9eff7; --dim:#8b97a6; --faint:#5d6875;
+  --up:#34c07c; --deep:#1f9e62; --down:#f2555f; --amber:#e6a94a;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+html,body{margin:0;max-width:100%}
+body{
+  background:var(--bg);color:var(--ink);font-size:16px;line-height:1.52;
+  font-family:Pretendard,-apple-system,system-ui,"Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;overflow-x:hidden;
+}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.up{color:var(--up)} .down{color:var(--down)} .amber{color:var(--amber)} .deep{color:var(--deep)}
+.dim{color:var(--dim)} .faint{color:var(--faint)} .r{text-align:right}
+
+/* ============ 顶部状态带 ============ */
+header{
+  padding:calc(6px + env(safe-area-inset-top)) 10px 0;
+  border-bottom:1px solid var(--line);
+}
+.bar{display:flex;align-items:center;gap:7px;height:16px}
+.brand{font-size:11px;letter-spacing:.22em;color:var(--dim)}
+.bar .src{font-size:11px;letter-spacing:.12em;color:var(--faint)}
+.bar .px{margin-left:auto;font-size:11px;letter-spacing:.05em;color:var(--faint)}
+.btn{
+  font:inherit;font-size:11px;letter-spacing:.08em;color:var(--dim);background:transparent;
+  border:1px solid var(--line);border-radius:2px;padding:1px 6px 2px;margin-left:5px;
+}
+.btn:active{color:var(--ink);border-color:var(--faint)}
+.status{display:flex;align-items:stretch;margin-top:5px;padding-bottom:6px}
+.c{display:flex;flex-direction:column;gap:0;padding-right:10px;margin-right:10px;
+  border-right:1px solid var(--line);min-width:0}
+.c:last-child{border-right:none;margin-right:0;padding-right:0;margin-left:auto;align-items:flex-end}
+.c i{font-style:normal;font-size:11px;letter-spacing:.16em;color:var(--faint);line-height:1.35}
+.c b{font-weight:500;font-size:15px;line-height:1.4;letter-spacing:-.01em;white-space:nowrap;color:var(--ink)}
+.c b .dl{font-size:11px;margin-left:3px;letter-spacing:0;color:var(--faint)}
+.dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--up);
+  margin-right:5px;vertical-align:2px}
+.dot.off{background:var(--faint)} .dot.warn{background:var(--amber)}
+
+.alert{display:none;padding:5px 10px;font-size:12px;line-height:1.45;color:var(--amber);
+  border-bottom:1px solid var(--line);background:#0f0d09}
+.alert.on{display:block}
+
+/* ============ 布局 ============ */
+main{padding:0 10px calc(18px + env(safe-area-inset-bottom))}
+.wrap{max-width:1180px;margin:0 auto}
+.work{max-width:1180px;margin:0 auto}
+.colL,.colR{min-width:0}
+
+.hd{display:flex;align-items:baseline;gap:8px;margin:14px 0 6px}
+.colL>section:first-child .hd,.colR>section:first-child .hd{margin-top:12px}
+.hd .t{font-size:13px;font-weight:600;letter-spacing:.18em;color:var(--dim);
+  border-left:2px solid var(--amber);padding-left:7px;line-height:1.15;white-space:nowrap}
+.hd .m{margin-left:auto;font-size:11px;letter-spacing:.03em;color:var(--faint);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.empty{font-size:14px;color:var(--faint);padding:9px 0}
+
+/* ============ 临近可开单 ============ */
+.sigs{border-top:1px solid var(--line)}
+.srow{display:grid;grid-template-columns:62px auto minmax(0,1fr);column-gap:8px;
+  align-items:center;padding:5px 0 5px 10px;position:relative;
+  border-bottom:1px solid var(--line2);cursor:pointer;min-height:34px}
+.srow:active{background:var(--panel)}
+.srow.on{background:var(--panel2)}
+.srow.on::before,.srow.top::before{content:"";position:absolute;left:0;top:5px;bottom:5px;
+  width:2px;border-radius:1px;background:var(--amber)}
+.srow.top .sl b{color:var(--amber)}
+.res{display:inline-block;margin-left:5px;padding:1px 5px;border-radius:5px;font-style:normal;font-size:10px;letter-spacing:.02em;border:1px solid}
+.res.up{color:#3ddc97;border-color:#3ddc9766}
+.res.amber{color:#e8b04b;border-color:#e8b04b66}
+.srow .sl{display:flex;align-items:baseline;gap:5px;min-width:0}
+.srow .sl b{font-size:14px;font-weight:500;letter-spacing:.03em;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.srow .sl em{font-style:normal;font-size:12px;flex:none}
+.srow .smk{display:flex;gap:6px;align-items:baseline;white-space:nowrap}
+.tk{display:inline-flex;align-items:baseline;gap:1px}
+.tk i{font-style:normal;font-size:11px;letter-spacing:.04em;color:var(--faint)}
+.tk b{font-size:11.5px;font-weight:600;font-family:var(--mono)}
+.srow .ss{min-width:0}
+.sline{margin:0;font-size:11.5px;line-height:1.45;color:var(--dim);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.sline .num{font-family:var(--mono);letter-spacing:-.01em;color:var(--ink)}
+
+/* ============ 行情矩阵 ============ */
+.mtx{border-top:1px solid var(--line)}
+.mrow{display:block;padding:8px 0 8px 13px;border-bottom:1px solid var(--line2);
+  cursor:pointer;position:relative}
+.mrow:active{background:var(--panel)}
+.mrow.on{background:var(--panel2)}
+.mrow.on::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;
+  border-radius:2px;background:var(--amber)}
+.mrow .r1,.mrow .r2{display:flex;align-items:baseline;gap:10px}
+.mrow .r2{margin-top:3px}
+.mrow .tk2{font-size:14px;letter-spacing:.03em;color:var(--ink);white-space:nowrap}
+.mrow .px{margin-left:auto;font-size:17px;font-weight:500;letter-spacing:-.01em;
+  white-space:nowrap;font-variant-numeric:tabular-nums}
+.mrow .px.miss{font-size:12px;color:var(--faint);font-weight:400}
+.mrow .ch{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mrow .lv{font-size:13px;color:var(--faint);white-space:nowrap;
+  font-variant-numeric:tabular-nums;display:flex;align-items:baseline;gap:5px}
+.mrow .r2 .lv:nth-of-type(2){margin-left:auto}
+.mrow .r2 .fnd{font-size:11.5px;white-space:nowrap;font-variant-numeric:tabular-nums;
+  color:var(--faint);display:flex;align-items:baseline;gap:4px}
+.mrow .r2 .fnd u{text-decoration:none;font-size:10.5px;letter-spacing:.04em;opacity:.75}
+.mrow .r2 .fnd b{font-weight:400;color:var(--dim)}
+.mrow .r2 .fnd.hot b{color:var(--amber)}
+.mrow .lv u{text-decoration:none;font-size:11px;letter-spacing:.04em;color:var(--faint);opacity:.75}
+.mrow .lv b{font-weight:400;color:var(--dim)}
+.mrow .lv i{font-style:normal;color:var(--faint);font-size:11.5px}
+.mrow .lv.hit b,.mrow .lv.hit i{color:var(--amber)}
+.mrow .lv.none{font-size:12px;color:var(--faint);opacity:.5}
+.grp{font-size:11px;letter-spacing:.16em;color:var(--faint);padding:11px 0 3px 13px;
+  border-bottom:1px solid var(--line2)}
+
+/* ============ 合约异动 ============ */
+.dvt{border-top:1px solid var(--line)}
+.dh,.drow{display:grid;grid-template-columns:minmax(46px,68px) minmax(0,.75fr) minmax(0,.75fr)
+  minmax(0,.85fr) minmax(0,1.9fr);column-gap:6px;align-items:baseline}
+.dh{padding:5px 0 4px;border-bottom:1px solid var(--line);font-size:11px;
+  letter-spacing:.08em;color:var(--faint)}
+.dh span:nth-child(n+2){text-align:right}
+.drow{padding:6px 0 6px 10px;border-bottom:1px solid var(--line2);position:relative;cursor:pointer}
+.drow:active{background:var(--panel)}
+.drow.on{background:var(--panel2)}
+.drow.on::before{content:"";position:absolute;left:0;top:5px;bottom:5px;width:2px;border-radius:1px;background:var(--amber)}
+.drow .tk2{font-size:13.5px;letter-spacing:.04em;color:var(--ink);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.drow .n{font-size:13px;text-align:right;white-space:nowrap}
+.drow .tag{font-size:11.5px;text-align:right;white-space:nowrap;letter-spacing:.02em}
+.drow .cnt{font-size:11.5px;text-align:right;color:var(--amber);letter-spacing:.02em;
+  line-height:1.45;white-space:normal}
+.dnote{font-size:11px;color:var(--faint);margin-top:6px;line-height:1.6}
+.ohd{display:flex;justify-content:space-between;gap:8px;margin-top:12px;padding-top:9px;
+  border-top:1px solid var(--line2);font-size:11px;letter-spacing:.06em;color:var(--faint)}
+.drow .tk2.in{color:var(--amber)}
+
+/* ============ K 线 ============ */
+.ks{font-size:13px;letter-spacing:.06em;color:var(--ink);white-space:nowrap}
+.ivs{margin-left:auto;display:flex;gap:3px}
+.ivs button{font:inherit;font-size:11px;letter-spacing:.04em;color:var(--faint);
+  background:transparent;border:1px solid var(--line);border-radius:2px;padding:1px 5px 2px}
+.ivs button.on{color:var(--ink);border-color:var(--faint);background:var(--panel2)}
+.chartbox{border:1px solid var(--line);border-radius:3px;background:var(--panel);padding:7px 3px 2px}
+.klv{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;padding:2px 1px 6px;
+  font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+.klv .g{display:flex;gap:6px;align-items:baseline;white-space:nowrap}
+.klv .g u{text-decoration:none;font-size:10.5px;letter-spacing:.05em;opacity:.75}
+.klv .g b{font-weight:400;color:var(--dim)}
+.klv .g i{font-style:normal;font-size:11px;opacity:.8}
+.klv .g.hit b,.klv .g.hit i{color:var(--amber)}
+.klv .g.none b{opacity:.4}
+section.inline{margin:4px 0 12px;padding:0 0 4px 12px;border-left:2px solid var(--line);
+  border-bottom:1px solid var(--line2)}
+section.inline .hd{margin-top:8px}
+.plot{height:190px;overflow:hidden}
+.cmsg{height:100%;display:flex;align-items:center;justify-content:center;font-size:13.5px;color:var(--faint)}
+.chartbox svg{display:block}
+.chartbox .candle-u{stroke:var(--up);fill:var(--up)}
+.chartbox .candle-d{stroke:var(--down);fill:var(--down)}
+.chartbox .lvl{stroke:var(--amber);stroke-width:1;stroke-dasharray:3 3;opacity:.6}
+.chartbox .now{stroke:var(--ink);stroke-width:1;stroke-dasharray:1 2;opacity:.45}
+.chartbox .ax{stroke:var(--line);stroke-width:1}
+.chartbox text{font-family:var(--mono);font-size:11px;fill:var(--faint);font-variant-numeric:tabular-nums}
+.chartbox text.lb{fill:var(--amber);opacity:.85}
+.chartbox .tagbg{fill:var(--ink)}
+.chartbox text.ntag{fill:var(--bg);font-weight:600}
+.cnote{font-size:11px;color:var(--faint);margin-top:6px;letter-spacing:.02em}
+.kread{margin-top:6px;border-top:1px solid var(--line2);padding-top:5px}
+.kread:empty{display:none;border:0;padding:0;margin:0}
+.kr{display:flex;align-items:baseline;gap:7px;font-size:11.5px;line-height:1.65;
+  color:var(--faint);letter-spacing:.01em}
+.kr i{font-style:normal;font-size:11px;letter-spacing:.06em;color:var(--faint);min-width:44px}
+.kr b{font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:400;color:var(--ink);
+  letter-spacing:-.01em;white-space:nowrap}
+.kr .tail{margin-left:auto;font-size:11px;color:var(--faint);white-space:nowrap}
+.khint{font-size:11.5px;color:var(--amber);margin-top:3px;letter-spacing:.02em}
+
+/* ============ 恐贪 ============ */
+.fng{border:1px solid var(--line);border-radius:3px;background:var(--panel);
+  padding:9px 10px 8px;display:flex;align-items:center;gap:12px}
+.fng .fv{display:flex;flex-direction:column;gap:1px;min-width:0}
+.fng .fv b{font-size:33px;font-weight:500;line-height:1;letter-spacing:-.03em;
+  font-family:var(--mono);font-variant-numeric:tabular-nums}
+.fng .fv i{font-style:normal;font-size:11.5px;letter-spacing:.06em}
+.fng .fs{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.fng .fs svg{display:block}
+.fng .fs span{font-size:11px;letter-spacing:.04em;color:var(--faint);
+  font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.z-down{fill:var(--down);color:var(--down)} .z-amber{fill:var(--amber);color:var(--amber)}
+.z-faint{fill:var(--faint);color:var(--faint)} .z-up{fill:var(--up);color:var(--up)}
+.z-deep{fill:var(--deep);color:var(--deep)}
+
+footer{margin:18px 0 0;padding-top:10px;border-top:1px solid var(--line);
+  font-size:11px;line-height:1.8;color:var(--faint);letter-spacing:.01em}
+
+/* ============ 宽屏 ============ */
+@media (min-width:720px){
+  header{padding-left:22px;padding-right:22px}
+  main{padding:0 22px calc(22px + env(safe-area-inset-bottom))}
+  .work{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);
+    column-gap:28px;align-items:start}
+  .plot{height:252px}
+  .srow{grid-template-columns:84px auto minmax(0,1fr);column-gap:14px;min-height:34px}
+  .mrow{padding-left:16px}
+  .mrow .px{font-size:16.5px}
+  .mrow .tk2{font-size:14px}
+  .dh,.drow{grid-template-columns:minmax(60px,72px) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 64px}
+  .drow .tk2,.drow .n{font-size:14px}
+  .fng .fv b{font-size:36.5px}
+}
+</style>
+</head>
+<body>
+
+<header id="top">
+  <div class="bar">
+    <span class="brand mono">WATCH DESK</span>
+    <span class="src mono">HYPERLIQUID · 公开行情</span>
+    <span class="px mono" id="pxv">PX —</span>
+    <button class="btn" id="rf">刷新</button>
+  </div>
+  <div class="status">
+    <div class="c"><i>北京</i><b class="mono" id="clk">--:--:--</b></div>
+    <div class="c"><i>15m 关口 · 下一轮</i><b class="mono"><span class="dot off" id="dot"></span><span id="nextv">—</span><span class="dl" id="delta"></span></b></div>
+    <div class="c"><i>节奏</i><b class="mono">15m</b></div>
+    <div class="c"><i>观察池</i><b class="mono">39</b></div>
+  </div>
+</header>
+<div class="alert" id="alert"></div>
+
+<main>
+<div class="wrap">
+
+  <section>
+    <div class="hd"><span class="t">临近可开单</span><span class="m mono" id="sigmeta">—</span></div>
+    <div class="sigs" id="sigs"><div class="empty">读取中…</div></div>
+  </section>
+
+</div>
+
+<div class="work">
+  <div class="colL">
+
+    <section>
+      <div class="hd"><span class="t">行情矩阵</span><span class="m mono" id="lvmeta"></span></div>
+      <div class="mtx" id="board"><div class="empty">读取中…</div></div>
+    </section>
+
+    <section>
+      <div class="hd"><span class="t">合约异动</span><span class="m mono" id="dvmeta"></span></div>
+      <div class="dvt" id="derivs"><div class="empty">读取中…</div></div>
+      <div id="dvoff"></div>
+    </section>
+
+  </div>
+
+  <div class="colR">
+
+    <section id="ksec">
+      <div class="hd"><span class="t">K 线</span><span class="ks mono" id="ksym">—</span>
+        <span class="ivs" id="kiv"><button data-iv="1m">1m</button><button data-iv="5m" class="on">5m</button><button data-iv="15m">15m</button></span>
+      </div>
+      <div class="klv" id="klv"></div>
+      <div class="chartbox"><div class="plot" id="chart"><div class="cmsg">读取中…</div></div></div>
+      <div class="cnote" id="knote">虚线＝自动关口 · 白线＝现价</div>
+      <div class="kread" id="kread"></div>
+    </section>
+
+    <section>
+      <div class="hd"><span class="t">加密恐贪</span><span class="m mono" id="fngmeta"></span></div>
+      <div id="fng"><div class="empty">读取中…</div></div>
+    </section>
+
+  </div>
+</div>
+
+<footer>
+  行情与资金费取 Hyperliquid 永续（加密主盘 + xyz 股票盘；SAMSUNG 取 OKX 永续），每 30 秒刷新；恐贪指数取 alternative.me（日频）。<br>
+  合约异动的 OI 变化由浏览器本地快照推算（5 分钟一档、留 4 小时），快照不够就显示 —；支撑位/压力位由浏览器用最近 200 根 15m K 线现算（每 15 分钟一轮、本地缓存），返回一只算一只。<br>
+  信号带三层判定用 K 线现算（15m 均线排列 / 5m 回踩 / 1m MACD+RSI），机械口径、只做提示，全部为公开行情推演，不连交易所、不下单。
+</footer>
+</main>
+
+<script>
+'use strict';
+
+/* ================= 常量与观察池（39 只） ================= */
+const HL_API = 'https://api.hyperliquid.xyz/info';
+const OKX_API = 'https://www.okx.com/api/v5';
+const FNG_URL = 'https://api.alternative.me/fng/?limit=30';
+const EQN_URL = 'https://api.eqn.news/public/v1/news?channel=oi&limit=20';
+
+const SYMBOLS = [
+  {k:'BTC', src:'crypto', g:'加密'},
+  {k:'ETH', src:'crypto', g:'加密'},
+  {k:'SOL', src:'crypto', g:'加密'},
+  {k:'ZEC', src:'crypto', g:'加密'},
+  {k:'HYPE', src:'crypto', g:'加密'},
+  {k:'UNI', src:'crypto', g:'加密'},
+  {k:'TRUMP', src:'crypto', g:'加密'},
+  {k:'WLFI', src:'crypto', g:'加密'},
+  {k:'PONS', src:'crypto', g:'加密'},
+
+  {k:'xyz:MU', src:'xyz', g:'存储 · 芯片'},
+  {k:'xyz:SNDK', src:'xyz', g:'存储 · 芯片'},
+  {k:'xyz:WDC', src:'xyz', g:'存储 · 芯片'},
+  {k:'xyz:SKHX', src:'xyz', g:'存储 · 芯片'},
+  {k:'xyz:SKHY', src:'xyz', g:'存储 · 芯片'},
+  {k:'xyz:NVDA', src:'xyz', g:'存储 · 芯片'},
+  {k:'xyz:MRVL', src:'xyz', g:'存储 · 芯片'},
+  {k:'xyz:COHR', src:'xyz', g:'存储 · 芯片'},
+  {k:'xyz:LITE', src:'xyz', g:'存储 · 芯片'},
+  {k:'xyz:GLW', src:'xyz', g:'存储 · 芯片'},
+  {k:'xyz:TSM', src:'xyz', g:'存储 · 芯片'},
+  {k:'okx:SAMSUNG', src:'okx', g:'存储 · 芯片'},
+
+  {k:'xyz:GOOGL', src:'xyz', g:'AI · 大科技'},
+  {k:'xyz:MSFT', src:'xyz', g:'AI · 大科技'},
+  {k:'xyz:META', src:'xyz', g:'AI · 大科技'},
+  {k:'xyz:AMZN', src:'xyz', g:'AI · 大科技'},
+  {k:'xyz:AAPL', src:'xyz', g:'AI · 大科技'},
+  {k:'xyz:AVGO', src:'xyz', g:'AI · 大科技'},
+  {k:'xyz:AMD', src:'xyz', g:'AI · 大科技'},
+  {k:'xyz:ANT', src:'xyz', g:'AI · 大科技'},
+
+  {k:'xyz:TSLA', src:'xyz', g:'联动 · 其他'},
+  {k:'xyz:SPCX', src:'xyz', g:'联动 · 其他'},
+  {k:'xyz:MSTR', src:'xyz', g:'联动 · 其他'},
+  {k:'xyz:CRCL', src:'xyz', g:'联动 · 其他'},
+  {k:'xyz:BABA', src:'xyz', g:'联动 · 其他'},
+  {k:'xyz:IBM', src:'xyz', g:'联动 · 其他'},
+  {k:'xyz:INTC', src:'xyz', g:'联动 · 其他'},
+  {k:'xyz:SOXL', src:'xyz', g:'联动 · 其他'},
+  {k:'xyz:CL', src:'xyz', g:'联动 · 其他'},
+  {k:'xyz:GOLD', src:'xyz', g:'联动 · 其他'}
+];
+const GROUPS = ['加密', '存储 · 芯片', 'AI · 大科技', '联动 · 其他'];
+const FNG_CN = {'Extreme Fear':'极度恐慌', 'Fear':'恐慌', 'Neutral':'中性', 'Greed':'贪婪', 'Extreme Greed':'极度贪婪'};
+
+const BAR_MS = { '1m': 60000, '5m': 300000, '15m': 900000 };
+const BUCKET_MS = 900000;                 // 15m K 线桶
+const STOP_PCT = 1.4, RR_TARGET = 2.0, NOTIONAL = 2000, SIG_LIMIT = 6;
+const OI_15_HIT = 2.0, OI_1H_HIT = 3.5, FUND_APR_HIT = 25.0, FUND_JUMP_X = 3.0, FUND_JUMP_MIN = 0.00002;
+const VOL_MULT = 3.0, OI_FLAT = 0.2, PX_FLAT = 0.1;
+const SNAP_EVERY = 300, SNAP_KEEP = 4 * 3600, SNAP_MAX_GAP = 600;
+const FUND_HOT = 0.0001;                  // 每小时资金费 |fr| >= 0.0001（0.01%/h）高亮
+
+const LS_LV = 'wb_lv_v1', LS_SNAP = 'wb_oi_v1', LS_FNG = 'wb_fng_v1';
+
+/* ================= 小工具 ================= */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g,
+  (c) => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
+const p2 = (n) => String(n).padStart(2, '0');
+const num = (v) => { const x = parseFloat(v); return isFinite(x) ? x : null; };
+const r2 = (x) => Math.round(x * 100) / 100;
+const round6 = (x) => Math.round(x * 1e6) / 1e6;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const curBucket = () => Math.floor(Date.now() / BUCKET_MS);
+
+function cstDate(sec){ return new Date((Number(sec) + 8 * 3600) * 1000); }
+function hm(ts){
+  if (!ts) return '';
+  const d = cstDate(ts);
+  return p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes());
+}
+function clockTxt(ms){
+  const d = new Date(ms + 8 * 3600 * 1000);
+  return p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes()) + ':' + p2(d.getUTCSeconds());
+}
+function fmtNum(n){
+  if (n == null || !isFinite(n)) return null;
+  const a = Math.abs(n);
+  let d = a >= 1000 ? 1 : (a >= 1 ? 2 : 4);
+  if (a >= 10000 || n % 1 === 0) d = 0;
+  return Number(n).toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: d});
+}
+function tk(v){
+  if (v == null || !isFinite(v)) return null;
+  const a = Math.abs(v);
+  let d = a >= 10000 ? 0 : (a >= 1000 ? 1 : (a >= 1 ? 2 : 4));
+  if (Number.isInteger(v)) d = 0;
+  let s = Number(v).toFixed(d);
+  if (s.indexOf('.') >= 0) s = s.replace(/0+$/, '').replace(/\.$/, '');
+  return s;
+}
+function tkf(v){
+  if (v == null || !isFinite(v)) return '—';
+  const a = Math.abs(v);
+  let d = a >= 1000 ? 0 : (a >= 100 ? 1 : (a >= 10 ? 2 : 3));
+  if (Number.isInteger(v)) d = 0;
+  return Number(v).toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: d});
+}
+function fmtPct(v){
+  if (v == null || !isFinite(v)) return '';
+  const s = Math.abs(v) < 0.01 ? '0.00' : Math.abs(v).toFixed(2);
+  return (v > 0 ? '+' : (v < 0 ? '−' : '')) + s + '%';
+}
+function cls(v){ return v == null ? '' : (v > 0 ? 'up' : (v < 0 ? 'down' : '')); }
+function code(sym){
+  return String(sym || '').replace(/^[a-z]+:/, '');   // xyz:/okx: 前缀不显示
+}
+function pxs(v){                                          // 信号里的价位写法
+  if (v == null) return '—';
+  if (v >= 1000) return v.toFixed(0);
+  if (v >= 100) return v.toFixed(1);
+  if (v >= 10) return v.toFixed(2);
+  return v.toFixed(3);
+}
+function fmtLvl(v){                                       // 支撑/压力位写法（同 autolevels.fmt）
+  if (v == null || !isFinite(v)) return '';
+  if (v >= 1000) return Number(v).toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: 0});
+  if (v >= 100) return Number(v).toLocaleString('en-US', {minimumFractionDigits: 1, maximumFractionDigits: 1});
+  if (v >= 10) return v.toFixed(2);
+  if (v >= 1) return v.toFixed(3);
+  return v.toFixed(5).replace(/0+$/, '').replace(/\.$/, '');
+}
+
+function jload(key, dflt){
+  try { const s = localStorage.getItem(key); return s ? JSON.parse(s) : dflt; } catch (e) { return dflt; }
+}
+function jsave(key, val){
+  try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (e) { return false; }
+}
+
+/* ================= 网络 ================= */
+let HL_NEXT = 0;
+async function hlPost(body){
+  const now = Date.now();
+  const at = Math.max(now, HL_NEXT);
+  HL_NEXT = at + 40;                     // 起步间隔 40ms，避免一齐打上去被限流
+  if (at > now) await sleep(at - now);
+  const r = await fetch(HL_API, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body),
+    cache: 'no-store'
+  });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+async function jget(url){
+  const r = await fetch(url, {cache: 'no-store'});
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+async function okxGet(path){
+  const j = await jget(OKX_API + path);
+  if (String(j.code) !== '0') throw new Error('okx ' + j.code);
+  return j;
+}
+async function pool(items, limit, fn){
+  let i = 0;
+  const n = Math.max(1, Math.min(limit, items.length));
+  const ws = [];
+  for (let w = 0; w < n; w++){
+    ws.push((async () => {
+      for (;;){
+        const idx = i++;
+        if (idx >= items.length) return;
+        try { await fn(items[idx], idx); } catch (e) {}
+      }
+    })());
+  }
+  await Promise.all(ws);
+}
+
+/* ================= 状态 ================= */
+const PX = {};        // k -> {px, chg, fr, oi, vol, ts}
+let PX_TS = 0;
+const LV = {};        // k -> {b: 桶, up:[{v,s}], down:[{v,s}], closes:[...], vol:{x,amp}, at, ms}
+let SNAPS = [];       // OI 快照 [{ts, s:{k:{oi,px,fr}}}]
+let DER_INFO = {};    // 信号共振用
+const PERF = {priceMs: null, lvFirstMs: null, lvAllMs: null, lvMinMs: null, lvMaxMs: null};
+
+/* ================= 行情：1 次 metaAndAssetCtxs × 2 + OKX ================= */
+function parseCtx(raw, src, out){
+  if (!Array.isArray(raw) || raw.length < 2) throw new Error('结构异常');
+  const names = raw[0].universe.map((u) => u.name);
+  const ctxs = raw[1];
+  for (const s of SYMBOLS){
+    if (s.src !== src) continue;
+    const i = names.indexOf(s.k);
+    if (i < 0) continue;
+    const c = ctxs[i];
+    if (!c) continue;
+    const p = num(c.markPx);
+    if (!(p > 0)) continue;
+    const prev = num(c.prevDayPx) || p;
+    out[s.k] = {px: p, chg: r2((p / prev - 1) * 100), fr: num(c.funding),
+                oi: num(c.openInterest), vol: num(c.dayNtlVlm)};
+  }
+}
+async function fetchOkx(){
+  const out = {};
+  const r = await okxGet('/market/tickers?instType=SWAP');
+  const t = (r.data || []).find((x) => x.instId === 'SAMSUNG-USDT-SWAP');
+  if (!t) return out;
+  const p = num(t.last);
+  if (!(p > 0)) return out;
+  const prev = num(t.open24h) || p;
+  let fr = null;
+  try {
+    const f = await okxGet('/public/funding-rate?instId=SAMSUNG-USDT-SWAP');
+    if (f.data && f.data[0]) fr = num(f.data[0].fundingRate) / 8;   // 8h 结算 -> 每小时
+  } catch (e) {}
+  out['okx:SAMSUNG'] = {px: p, chg: r2((p / prev - 1) * 100), fr, oi: null, vol: null};
+  return out;
+}
+async function fetchPrices(){
+  const out = {};
+  const errs = [];
+  const jobs = [
+    (async () => { try { parseCtx(await hlPost({type: 'metaAndAssetCtxs'}), 'crypto', out); }
+                   catch (e) { errs.push('crypto'); } })(),
+    (async () => { try { parseCtx(await hlPost({type: 'metaAndAssetCtxs', dex: 'xyz'}), 'xyz', out); }
+                   catch (e) { errs.push('xyz'); } })(),
+    (async () => { try { Object.assign(out, await fetchOkx()); }
+                   catch (e) { errs.push('okx'); } })()
+  ];
+  await Promise.all(jobs);
+  if (Object.keys(out).length){
+    const ts = Math.floor(Date.now() / 1000);
+    for (const k in out) PX[k] = Object.assign({ts: ts}, out[k]);
+    PX_TS = ts;
+  }
+  $('pxv').textContent = PX_TS ? 'PX ' + hm(PX_TS) : 'PX —';
+  const el = $('alert');
+  if (errs.length && !Object.keys(out).length){
+    el.textContent = '行情未获取（' + errs.join('、') + '），稍后自动重试';
+    el.className = 'alert on';
+  } else if (errs.length){
+    el.textContent = '部分未获取：' + errs.join('、');
+    el.className = 'alert on';
+  } else {
+    el.textContent = '';
+    el.className = 'alert';
+  }
+  return errs;
+}
+
+/* ================= 15m K 线 / 支撑压力位（autolevels 移植） ================= */
+async function hlCandles15m(k){
+  const end = Date.now();
+  const raw = await hlPost({type: 'candleSnapshot',
+    req: {coin: k, interval: '15m', startTime: end - 60 * 3600 * 1000, endTime: end}});
+  const rows = [];
+  for (const x of raw || []){
+    const t = +x.t, o = +x.o, h = +x.h, l = +x.l, c = +x.c, v = +x.v;
+    if (isFinite(t) && isFinite(c)) rows.push({t, o, h, l, c, v: isFinite(v) ? v : 0});
+  }
+  rows.sort((a, b) => a.t - b.t);
+  return rows.slice(-200);
+}
+async function okxCandles(k, iv, limit){
+  const inst = k.split(':')[1] + '-USDT-SWAP';
+  const d = await okxGet('/market/candles?instId=' + inst + '&bar=' + iv + '&limit=' + limit);
+  const rows = [];
+  for (const c of d.data || []){
+    const t = +c[0], o = +c[1], h = +c[2], l = +c[3], cl = +c[4], v = +c[5];
+    if (isFinite(t) && isFinite(cl)) rows.push({t, o, h, l, c: cl, v: isFinite(v) ? v : 0});
+  }
+  rows.sort((a, b) => a.t - b.t);
+  return rows;
+}
+async function candles15m(k){
+  if (k.indexOf('okx:') === 0) return (await okxCandles(k, '15m', 200)).slice(-200);
+  return hlCandles15m(k);
+}
+
+function swings(rows, span){
+  span = span || 3;
+  const hi = [], lo = [];
+  const n = rows.length;
+  for (let i = span; i < n - span; i++){
+    let hmax = -Infinity, lmin = Infinity;
+    for (let j = i - span; j <= i + span; j++){
+      if (rows[j].h > hmax) hmax = rows[j].h;
+      if (rows[j].l < lmin) lmin = rows[j].l;
+    }
+    if (rows[i].h >= hmax) hi.push(rows[i].h);
+    if (rows[i].l <= lmin) lo.push(rows[i].l);
+  }
+  return [hi, lo];
+}
+function levelsFor(rows, px){
+  if (!rows || !rows.length || !(px > 0)) return {up: [], down: []};
+  const sw = swings(rows);
+  const hi = sw[0], lo = sw[1];
+  let up = Array.from(new Set(hi.filter((v) => v > px * 1.0008))).sort((a, b) => a - b).slice(0, 2);
+  if (!up.length){
+    let top = -Infinity;
+    for (const x of rows) if (x.h > top) top = x.h;
+    if (top > px * 1.0008) up = [top];
+  }
+  let down = Array.from(new Set(lo.filter((v) => v < px * 0.9992))).sort((a, b) => a - b);
+  down = down.length ? [down[down.length - 1]] : [];
+  if (!down.length){
+    let bot = Infinity;
+    for (const x of rows) if (x.l < bot) bot = x.l;
+    if (bot < px * 0.9992) down = [bot];
+  }
+  return {up: up.map((v) => ({v: v, s: fmtLvl(v)})), down: down.map((v) => ({v: v, s: fmtLvl(v)}))};
+}
+function volRatio(rows){
+  if (!rows || rows.length < 21) return null;
+  let sum = 0;
+  for (let i = rows.length - 21; i < rows.length - 1; i++) sum += rows[i].v;
+  const mean = sum / 20;
+  if (!(mean > 0)) return null;
+  const last = rows[rows.length - 1];
+  return {x: r2(last.v / mean), amp: last.o ? r2((last.h - last.l) / last.o * 100) : null};
+}
+
+let LV_RUNNING = false, LV_QUEUE = false;
+let LV_ACTIVE = 0, LV_DONE = 0, LV_ERR = 0;
+let LV_MIN_MS = null, LV_MAX_MS = null;
+let LV_SAVE_T = 0;
+
+function saveLV(force){
+  const now = Date.now();
+  if (!force && now - LV_SAVE_T < 150) return;
+  LV_SAVE_T = now;
+  jsave(LS_LV, LV);
+}
+function computeLevel(k, rows, px, bucket){
+  const t0 = performance.now();
+  const lv = levelsFor(rows, px);
+  const ms = performance.now() - t0;
+  const closes = rows.slice(-160).map((x) => x.c);
+  const vol = volRatio(rows);
+  LV[k] = {b: bucket, up: lv.up, down: lv.down, closes: closes, vol: vol, at: Date.now(), ms: ms};
+  return ms;
+}
+
+function setLvMeta(){
+  const el = $('lvmeta');
+  if (!el) return;
+  const bucket = curBucket();
+  const have = SYMBOLS.filter((s) => LV[s.k] && LV[s.k].b === bucket).length;
+  if (LV_RUNNING){
+    el.textContent = '关口 ' + (have ? '缓存 ' + have + ' · ' : '') + '补 ' + LV_DONE + '/' + LV_ACTIVE;
+  } else if (LV_MIN_MS != null){
+    el.textContent = '关口 ' + hm(Math.floor(Date.now() / 1000)) + ' · 算位 ' +
+      LV_MIN_MS.toFixed(2) + (LV_MAX_MS != null && LV_MAX_MS - LV_MIN_MS > 0.05 ? '–' + LV_MAX_MS.toFixed(2) : '') +
+      'ms' + (PERF.lvAllMs != null ? ' · ' + (PERF.lvAllMs / 1000).toFixed(1) + 's 齐' : '');
+  } else {
+    el.textContent = '关口 读取中';
+  }
+}
+
+async function runLevels(force){
+  if (LV_RUNNING){ LV_QUEUE = true; return; }
+  const bucket = curBucket();
+  const todo = SYMBOLS.filter((s) => PX[s.k] && PX[s.k].px > 0 && (force || !LV[s.k] || LV[s.k].b !== bucket));
+  setLvMeta();
+  if (!todo.length) return;
+  LV_RUNNING = true;
+  LV_ACTIVE = todo.length; LV_DONE = 0; LV_ERR = 0;
+  const t0 = performance.now();
+  $('dot').className = 'dot warn';
+  await pool(todo, 8, async (s) => {
+    try {
+      const rows = await candles15m(s.k);
+      if (!rows || !rows.length) throw new Error('empty');
+      const px = PX[s.k] ? PX[s.k].px : null;
+      const ms = computeLevel(s.k, rows, px, bucket);
+      if (LV_MIN_MS == null || ms < LV_MIN_MS) LV_MIN_MS = ms;
+      if (LV_MAX_MS == null || ms > LV_MAX_MS) LV_MAX_MS = ms;
+      if (PERF.lvFirstMs == null) PERF.lvFirstMs = performance.now() - BOOT_T0;
+      updateRow(s.k);                // 回来一只，当场算完立刻局部更新该行
+      saveLV();
+    } catch (e) {
+      LV_ERR++;
+    }
+    LV_DONE++;
+    setLvMeta();
+  });
+  LV_RUNNING = false;
+  PERF.lvAllMs = performance.now() - t0;
+  $('dot').className = 'dot';
+  saveLV(true);
+  setLvMeta();
+  if (LV_QUEUE){ LV_QUEUE = false; setTimeout(() => runLevels(false), 200); }
+}
+
+/* ================= 行情矩阵 ================= */
+function levelCell(lab, p, txt, px){
+  if (p == null) return '<span class="lv none">' + lab + ' —</span>';
+  const dist = px ? (p / px - 1) * 100 : null;
+  const broken = dist != null && (dist < 0);
+  return '<span class="lv' + (broken ? ' hit' : '') + '"><u>' + lab + '</u><b>' + esc(txt) +
+    '</b><i>' + (dist == null ? '' : fmtPct(dist)) + '</i></span>';
+}
+function fundCell(p){
+  const fr = p ? p.fr : null;
+  if (fr == null || !isFinite(fr)) return '<span class="fnd"><u>费率</u><b class="faint">—</b></span>';
+  const hot = Math.abs(fr) >= FUND_HOT ? ' hot' : '';
+  const pct = fr * 100;
+  const a = Math.abs(pct);
+  let s = a >= 0.01 ? a.toFixed(3) : (a.toFixed(4).replace(/0+$/, '').replace(/\.$/, '') || '0');
+  const t = (pct > 0 ? '+' : (pct < 0 ? '−' : '')) + s + '%';
+  return '<span class="fnd' + hot + '"><u>费率</u><b>' + t + '</b></span>';
+}
+function matrixRow(k){
+  const p = PX[k] || {};
+  const lv = LV[k] || {};
+  const up = lv.up || [], dn = lv.down || [];
+  const px = p.px != null ? p.px : null;
+  const upV = up.length ? up[0].v : null, upS = up.length ? up[0].s : null;
+  const dnV = dn.length ? dn[dn.length - 1].v : null, dnS = dn.length ? dn[dn.length - 1].s : null;
+  const price = px == null
+    ? '<span class="px miss">未获取</span>'
+    : '<span class="px mono">' + esc(fmtNum(px)) + '</span>';
+  const chg = p.chg == null
+    ? '<span class="ch mono faint">—</span>'
+    : '<span class="ch mono ' + cls(p.chg) + '">' + fmtPct(p.chg) + '</span>';
+  const on = CH && CH.sym === k ? ' on' : '';
+  return '<div class="mrow' + on + '" data-k="' + esc(k) + '">' +
+    '<div class="r1"><span class="tk2 mono">' + esc(code(k)) + '</span>' +
+      chg + price + '</div>' +
+    '<div class="r2">' + levelCell('上方', upV, upS, px) + levelCell('下方', dnV, dnS, px) +
+      fundCell(p) + '</div></div>';
+}
+function renderBoard(){
+  const box = $('board');
+  if (!Object.keys(PX).length && !Object.keys(LV).length){
+    box.innerHTML = '<div class="empty">读取中…</div>';
+    return;
+  }
+  let html = '';
+  for (const g of GROUPS){
+    const rows = SYMBOLS.filter((s) => s.g === g);
+    if (!rows.length) continue;
+    html += '<div class="grp">' + esc(g) + '</div>' + rows.map((s) => matrixRow(s.k)).join('');
+  }
+  box.innerHTML = html;
+  syncSel();
+  renderKlevels();
+  placeK();
+  setLvMeta();
+}
+function updateRow(k){
+  const box = $('board');
+  if (!box) return;
+  const el = box.querySelector('.mrow[data-k="' + k.replace(/"/g, '\\"') + '"]');
+  if (el){ el.outerHTML = matrixRow(k); }
+  else { renderBoard(); return; }
+  if (CH && CH.sym === k){ renderKlevels(); if (CH.bars.length) drawChart(); }
+}
+
+/* ================= 合约异动（浏览器本地快照推算 OI 变化） ================= */
+function snapLoad(){
+  const d = jload(LS_SNAP, null);
+  SNAPS = [];
+  if (d && Array.isArray(d.s)){
+    for (const x of d.s){
+      if (x && isFinite(x.ts) && x.s && typeof x.s === 'object'){
+        SNAPS.push({ts: Number(x.ts), s: x.s});
+      }
+    }
+    SNAPS.sort((a, b) => a.ts - b.ts);
+  }
+}
+function snapSave(){ jsave(LS_SNAP, {s: SNAPS}); }
+function snapKeep(){
+  const now = Date.now() / 1000;
+  const old = SNAPS;
+  const snaps = old.filter((s) => now - s.ts <= SNAP_KEEP);
+  let changed = snaps.length !== old.length;
+  const row = {};
+  for (const sym of SYMBOLS){
+    const p = PX[sym.k];
+    if (p && p.oi != null && isFinite(p.oi) && p.px > 0){
+      row[sym.k] = {oi: p.oi, px: p.px, fr: (p.fr != null ? p.fr : null)};
+    }
+  }
+  if (Object.keys(row).length){
+    const last = snaps.length ? snaps[snaps.length - 1] : null;
+    if (!last || now - last.ts >= SNAP_EVERY){
+      snaps.push({ts: now, s: row});
+      changed = true;
+    } else if (Object.keys(last.s).length < Object.keys(row).length){
+      last.s = row;
+      changed = true;
+    }
+  }
+  SNAPS = snaps;
+  if (changed) snapSave();
+}
+function snapAt(snaps, target, key, field){
+  let prev = null, nxt = null;
+  for (const s of snaps){
+    const e = s.s[key];
+    const v = e ? e[field] : null;
+    if (v == null || !isFinite(v)) continue;
+    if (s.ts <= target) prev = [s.ts, Number(v)];
+    else { nxt = [s.ts, Number(v)]; break; }
+  }
+  if (!prev || !nxt) return null;
+  if (target - prev[0] > SNAP_MAX_GAP || nxt[0] - target > SNAP_MAX_GAP) return null;
+  const span = nxt[0] - prev[0];
+  if (span <= 0) return prev[1];
+  const w = (target - prev[0]) / span;
+  return prev[1] + (nxt[1] - prev[1]) * w;
+}
+function tagOf(oiChg, pxChg){
+  if (oiChg == null || pxChg == null) return ['—', 'faint'];
+  if (Math.abs(oiChg) < OI_FLAT && Math.abs(pxChg) < PX_FLAT) return ['盘整', 'faint'];
+  if (Math.abs(oiChg) < OI_FLAT || Math.abs(pxChg) < PX_FLAT) return ['—', 'faint'];
+  if (oiChg > 0) return pxChg > 0 ? ['增仓推动', 'up'] : ['空头进场', 'down'];
+  return pxChg > 0 ? ['减仓反弹', 'amber'] : ['多单离场', 'faint'];
+}
+function buildDerivs(){
+  const now = Date.now() / 1000;
+  const snaps = SNAPS;
+  const hist = snaps.length ? Math.floor(now - snaps[0].ts) : 0;
+  const all = [];
+  const info = {};
+  for (const sym of SYMBOLS){
+    const k = sym.k;
+    const p = PX[k] || {};
+    const oi = (p.oi != null && isFinite(p.oi)) ? p.oi : null;
+    const fr = (p.fr != null && isFinite(p.fr)) ? p.fr : null;
+    const mark = (p.px != null && isFinite(p.px)) ? p.px : null;
+    const item = {k: k, group: sym.g, oi: oi, px: mark,
+      fund_apr: fr != null ? r2(fr * 24 * 365 * 100) : null,
+      oi15: null, oi1h: null, px15: null,
+      tag: '—', tag_cls: 'faint', why: ''};
+    if (oi != null && hist >= 900){
+      const b = snapAt(snaps, now - 900, k, 'oi');
+      if (b) item.oi15 = r2((oi / b - 1) * 100);
+    }
+    if (oi != null && hist >= 3600){
+      const b = snapAt(snaps, now - 3600, k, 'oi');
+      if (b) item.oi1h = r2((oi / b - 1) * 100);
+    }
+    if (mark != null && hist >= 900){
+      const b = snapAt(snaps, now - 900, k, 'px');
+      if (b) item.px15 = r2((mark / b - 1) * 100);
+    }
+    const tg = tagOf(item.oi15, item.px15);
+    item.tag = tg[0]; item.tag_cls = tg[1];
+
+    const v = LV[k] && LV[k].vol ? LV[k].vol : null;
+    const volX = v ? v.x : null;
+    const flags = [];
+    let nonVol = 0;
+    if (volX != null && volX >= VOL_MULT) flags.push('量 ' + volX.toFixed(1) + 'x');
+    const apr = item.fund_apr;
+    if (apr != null && Math.abs(apr) >= FUND_APR_HIT){ flags.push('资金费偏高'); nonVol++; }
+    else if (fr != null && hist >= 3600){
+      const b = snapAt(snaps, now - 3600, k, 'fr');
+      if (b != null && Math.abs(fr) >= FUND_JUMP_MIN && Math.abs(fr) >= FUND_JUMP_X * Math.abs(b)){
+        flags.push('资金费跳升'); nonVol++;
+      }
+    }
+    if (item.oi15 != null && Math.abs(item.oi15) >= OI_15_HIT){ flags.push(item.oi15 > 0 ? 'OI 增仓' : 'OI 减仓'); nonVol++; }
+    else if (item.oi1h != null && Math.abs(item.oi1h) >= OI_1H_HIT){ flags.push(item.oi1h > 0 ? 'OI 增仓' : 'OI 减仓'); nonVol++; }
+
+    if (nonVol){
+      info[k] = {oi15: item.oi15, oi1h: item.oi1h, px15: item.px15, fund_apr: item.fund_apr, vol_x: null};
+    }
+    if (!flags.length) continue;
+    item.why = flags.join(' · ');
+    item.tag = item.tag === '—' ? '' : item.tag;
+    all.push(item);
+  }
+  return {ts: Math.floor(now), hist: hist, snaps: snaps.length, scanned: SYMBOLS.length, rows: all, info: info};
+}
+
+function dvCell(v){
+  if (v == null || !isFinite(v)) return '<span class="n mono faint">—</span>';
+  return '<span class="n mono ' + cls(v) + '">' + fmtPct(v) + '</span>';
+}
+function aprCell(v){
+  if (v == null || !isFinite(v)) return '<span class="n mono faint">—</span>';
+  const c = Math.abs(v) >= FUND_APR_HIT ? 'amber' : '';
+  return '<span class="n mono ' + c + '">' + (v > 0 ? '+' : (v < 0 ? '−' : '')) +
+    Math.abs(v).toFixed(1) + '%</span>';
+}
+function derivRow(r){
+  return '<div class="drow" data-k="' + esc(r.k) + '">' +
+    '<span class="tk2 mono">' + esc(code(r.k)) + '</span>' +
+    dvCell(r.oi15) + dvCell(r.oi1h) + aprCell(r.fund_apr) +
+    '<span class="cnt">' + esc(r.why || r.tag || '') + '</span></div>';
+}
+let EQN_OFF = [];
+function renderDerivs(){
+  const b = buildDerivs();
+  DER_INFO = b.info;
+  const box = $('derivs');
+  if (!b.rows.length){
+    box.innerHTML = '<div class="empty">本轮无异动 · 扫了 ' + b.scanned + ' 只</div>';
+    $('dvmeta').textContent = b.scanned + ' 只';
+    renderOff(EQN_OFF);
+    return;
+  }
+  let html = '<div class="dh mono"><span>标的</span><span>OI 15m</span><span>OI 1h</span>' +
+             '<span>资金费年化</span><span>触发</span></div>';
+  const order = ['加密', '存储 · 芯片', '联动 · 宏观'];
+  const seen = {};
+  for (const g of order){
+    const rows = b.rows.filter((r) => r.group === g);
+    if (!rows.length) continue;
+    html += '<div class="grp">' + esc(g) + '</div>' + rows.map(derivRow).join('');
+    rows.forEach((r) => { seen[r.k] = 1; });
+  }
+  const rest = b.rows.filter((r) => !seen[r.k]);
+  if (rest.length) html += rest.map(derivRow).join('');
+  const hist = b.hist;
+  const any15 = b.rows.some((r) => r.oi15 != null);
+  const any60 = b.rows.some((r) => r.oi1h != null);
+  let note;
+  if (hist < 900){
+    note = 'OI 快照累积中：已有 ' + Math.floor(hist / 60) + ' 分钟，再 ' +
+      Math.ceil((900 - hist) / 60) + ' 分钟出 15m 变化';
+  } else if (!any15){
+    note = 'OI 快照有断档（页面关着时不落档），再开 15 分钟就有 15m 变化';
+  } else if (hist < 3600){
+    note = 'OI 快照 ' + Math.floor(hist / 60) + ' 分钟，1h 变化再等 ' +
+      Math.ceil((3600 - hist) / 60) + ' 分钟';
+  } else if (!any60){
+    note = 'OI 1h 变化暂缺（快照有断档）';
+  } else {
+    note = 'OI 快照 5 分钟一档 · 留 4 小时';
+  }
+  html += '<div class="dnote">' + note + ' · 年化＝每小时资金费×24×365</div>';
+  box.innerHTML = html;
+  $('dvmeta').textContent = b.rows.length + '/' + b.scanned + ' 只异动';
+  renderOff(EQN_OFF);
+  syncSel();
+  placeK();
+}
+function offCell(v){
+  if (v == null || !isFinite(v)) return '<span class="n mono faint">—</span>';
+  return '<span class="n mono ' + cls(v) + '">' + fmtPct(v) + '</span>';
+}
+function renderOff(list){
+  const box = $('dvoff');
+  if (!box) return;
+  if (!list || !list.length){ box.innerHTML = ''; return; }
+  let html = '<div class="ohd mono">矩阵外 · 方程式合约异动' +
+             '<span class="faint">近 1 小时 · 参考</span></div>' +
+             '<div class="dh mono"><span>标的</span><span>OI 1h</span><span>价 1h</span>' +
+             '<span>资金费</span><span>触发</span></div>';
+  for (const o of list){
+    html += '<div class="drow">' +
+      '<span class="tk2 mono' + (o.inpool ? ' in' : '') + '">' + esc(o.sym || '—') + '</span>' +
+      offCell(o.oi) + offCell(o.px1h) +
+      '<span class="n mono faint">—</span>' +
+      '<span class="cnt">' + esc(o.kind || '') + '</span></div>';
+  }
+  box.innerHTML = html;
+}
+async function fetchEqn(){
+  try {
+    const raw = await jget(EQN_URL);
+    const now = Date.now() / 1000;
+    const out = [];
+    for (const it of raw.items || []){
+      const title = String(it.zh || it.en || '').trim().replace(/\n/g, ' ');
+      if (!title) continue;
+      let ts = 0;
+      if (it.time){ const t = Date.parse(it.time); if (isFinite(t)) ts = Math.floor(t / 1000); }
+      if (!ts || now - ts > 3600) continue;
+      let sym = '';
+      const m = title.match(/^[^\[]*\[([A-Z0-9]+)USDT\]/);
+      if (m) sym = m[1];
+      let oi = null;
+      const m1 = title.match(/未平仓合约量\s*([+-]?\d+(?:\.\d+)?)%/);
+      if (m1){
+        oi = parseFloat(m1[1]);
+        if (/下跌|减少|下降/.test(m1[0])) oi = -oi;
+      }
+      let px = null;
+      const m2 = title.match(/过去 1 小时价格(上涨|下跌)\s*(\d+(?:\.\d+)?)%/);
+      if (m2) px = parseFloat(m2[2]) * (m2[1] === '下跌' ? -1 : 1);
+      const head = title.replace(/^[^\[]*\[[A-Z0-9]+USDT\]\s*/, '').split('：')[0];
+      out.push({t: ts, sym: sym || '—', kind: head.slice(0, 6), oi: oi, px1h: px,
+        inpool: !!(sym && SYMBOLS.some((s) => s.k.split(':').pop() === sym))});
+    }
+    EQN_OFF = out;
+    renderOff(EQN_OFF);
+  } catch (e) {}
+}
+
+/* ================= 临近可开单（三周期信号） ================= */
+let SIG = null, SIG_BUSY = false, SIG_DONE = 0;
+
+function sma(vals, n){
+  if (vals.length < n) return null;
+  let s = 0;
+  for (let i = vals.length - n; i < vals.length; i++) s += vals[i];
+  return s / n;
+}
+function ema(vals, n){
+  const k = 2 / (n + 1);
+  let e = vals[0];
+  const out = [];
+  for (const v of vals){
+    e = v * k + e * (1 - k);
+    out.push(e);
+  }
+  return out;
+}
+function macdHist(closes){
+  const a = ema(closes, 12), b = ema(closes, 26);
+  const dif = closes.map((_, i) => a[i] - b[i]);
+  const dea = ema(dif, 9);
+  return dif.map((d, i) => (d - dea[i]) * 2);
+}
+function rsi(closes, n){
+  n = n || 14;
+  if (closes.length <= n) return null;
+  let gain = 0, loss = 0;
+  for (let i = 1; i <= n; i++){
+    const d = closes[i] - closes[i - 1];
+    gain += Math.max(d, 0);
+    loss += Math.max(-d, 0);
+  }
+  let ag = gain / n, al = loss / n;
+  for (let i = n + 1; i < closes.length; i++){
+    const d = closes[i] - closes[i - 1];
+    ag = (ag * (n - 1) + Math.max(d, 0)) / n;
+    al = (al * (n - 1) + Math.max(-d, 0)) / n;
+  }
+  if (al <= 0) return 100;
+  return 100 - 100 / (1 + ag / al);
+}
+function tf15(closes){
+  const px = closes[closes.length - 1];
+  const ma5 = sma(closes, 5), ma10 = sma(closes, 10), ma30 = sma(closes, 30), ma120 = sma(closes, 120);
+  if (ma5 == null || ma10 == null || ma30 == null || ma120 == null || !ma120) return null;
+  return {px: px, ma5: ma5, ma10: ma10, ma30: ma30, ma120: ma120,
+    d120: (px / ma120 - 1) * 100,
+    long: ma5 > ma10 && ma10 > ma30 && px > ma30,
+    short: ma5 < ma10 && ma10 < ma30 && px < ma30};
+}
+function tf5(bars){
+  const closes = bars.map((b) => b.c);
+  const px = closes[closes.length - 1];
+  const ma5 = sma(closes, 5), ma10 = sma(closes, 10);
+  if (!ma5 || !ma10) return null;
+  const seg = bars.length >= 33 ? bars.slice(-33, -3) : bars.slice(0, -3);
+  let hi = -Infinity, lo = Infinity;
+  for (const b of seg){ if (b.h > hi) hi = b.h; if (b.l < lo) lo = b.l; }
+  if (!isFinite(hi) || !isFinite(lo)) return null;
+  return {px: px, ma5: ma5, ma10: ma10,
+    near5: Math.abs(px / ma5 - 1) * 100, near10: Math.abs(px / ma10 - 1) * 100,
+    hi: hi, lo: lo,
+    brk_up: hi * 0.997 <= px && px <= hi * 1.008,
+    brk_dn: lo * 0.992 <= px && px <= lo * 1.003};
+}
+function tf1(closes){
+  if (closes.length < 40) return null;
+  const hist = macdHist(closes);
+  const rs = rsi(closes);
+  const h0 = hist[hist.length - 1], h1 = hist[hist.length - 2];
+  const up = (h0 > 0 && h0 > h1) || (h1 <= 0 && h0 > 0);
+  const dn = (h0 < 0 && h0 < h1) || (h1 >= 0 && h0 < 0);
+  return {hist: h0, prev: h1, rsi: rs,
+    long: up && (rs == null || rs < 72),
+    short: dn && (rs == null || rs > 28)};
+}
+function sigEntry(d, px, ma5, ma10){
+  let lo, hi;
+  if (d === 'long'){
+    lo = Math.min(ma5, ma10); hi = px;
+  } else {
+    lo = px; hi = Math.max(ma5, ma10);
+  }
+  if (hi < lo){ const t = lo; lo = hi; hi = t; }
+  if (lo <= 0) return null;
+  if (hi / lo - 1 > 0.006) hi = lo * 1.006;
+  const mid = (lo + hi) / 2;
+  let stop, tp;
+  if (d === 'long'){
+    stop = mid * (1 - STOP_PCT / 100);
+    tp = mid + (mid - stop) * RR_TARGET;
+  } else {
+    stop = mid * (1 + STOP_PCT / 100);
+    tp = mid - (stop - mid) * RR_TARGET;
+  }
+  return {entry: [round6(lo), round6(hi)], stop: round6(stop), tp: round6(tp),
+    rr: RR_TARGET, risk_pct: STOP_PCT, risk_usd: Math.round(NOTIONAL * STOP_PCT / 100 * 10) / 10};
+}
+function sigOf(k, closes15, bars5, bars1){
+  const t15 = tf15(closes15), t5 = tf5(bars5), t1 = tf1(bars1.map((b) => b.c));
+  if (!(t15 && t5 && t1)) return null;
+  const px = t15.px;
+  const row = {sym: k, dir: 'flat', score: 0, st15: false, st5: null, st1: null,
+    gap: '', entry: null, stop: null, tp: null, rr: null, risk_pct: null, risk_usd: null,
+    px: px, closeness: 0, note: Math.abs(t15.d120) < 0.5 ? '贴 MA120 分水岭' : ''};
+
+  if (!(t15.long || t15.short)){
+    const m5 = t15.ma5, m10 = t15.ma10, m30 = t15.ma30;
+    let seg;
+    if (m5 >= m10 && m10 >= m30){
+      seg = '价在 MA30 下方 ' + (Math.abs(px / m30 - 1) * 100).toFixed(2) + '%';
+    } else if (m5 <= m10 && m10 <= m30){
+      seg = '价在 MA30 上方 ' + ((px / m30 - 1) * 100).toFixed(2) + '%';
+    } else {
+      seg = 'MA5/MA10 纠缠';
+    }
+    row.gap = '15m 排列未成形 · ' + seg;
+    return row;
+  }
+
+  const d = t15.long ? 'long' : 'short';
+  row.dir = d; row.st15 = true; row.score = 1;
+  const nearD = Math.min(t5.near5, t5.near10);
+  const nearName = t5.near5 <= t5.near10 ? 'MA5' : 'MA10';
+
+  if (!(nearD <= 0.35 || (d === 'long' ? t5.brk_up : t5.brk_dn))){
+    row.closeness = Math.round(nearD * 100) / 100;
+    const lvl = d === 'long' ? t5.hi : t5.lo;
+    row.gap = nearD <= 1.5 ? ('差 ' + nearD.toFixed(2) + '% 到 5m ' + nearName)
+                           : ('等 5m 回踩 ' + pxs(lvl));
+    return row;
+  }
+
+  row.st5 = true; row.score = 2;
+  row.st1 = !!(d === 'long' ? t1.long : t1.short);
+  if (!row.st1){
+    const rs = t1.rsi;
+    if (d === 'long'){
+      if (t1.hist <= 0) row.gap = '1m MACD 未张口';
+      else if (rs != null && rs >= 72) row.gap = '1m RSI ' + Math.round(rs) + ' 超买';
+      else row.gap = '1m 柱体收窄';
+    } else {
+      if (t1.hist >= 0) row.gap = '1m MACD 未张口';
+      else if (rs != null && rs <= 28) row.gap = '1m RSI ' + Math.round(rs) + ' 超卖';
+      else row.gap = '1m 柱体收窄';
+    }
+    return row;
+  }
+
+  row.score = 3;
+  const e = sigEntry(d, px, t5.ma5, t5.ma10);
+  if (e) Object.assign(row, e);
+  return row;
+}
+function markRes(row, info){
+  if (!info) return;
+  row.oi15 = info.oi15; row.oi1h = info.oi1h; row.fund_apr = info.fund_apr;
+  const d = row.dir;
+  const up = (info.oi15 != null && info.oi15 >= OI_15_HIT) || (info.oi1h != null && info.oi1h >= OI_1H_HIT);
+  const dn = (info.oi15 != null && info.oi15 <= -OI_15_HIT) || (info.oi1h != null && info.oi1h <= -OI_1H_HIT);
+  const same = (d === 'long' && up && (info.px15 == null || info.px15 > 0)) ||
+               (d === 'short' && dn && (info.px15 == null || info.px15 < 0));
+  if (same){
+    row.res = (info.fund_apr != null && Math.abs(info.fund_apr) >= FUND_APR_HIT) ? '拥挤' : '共振';
+  } else if (info.vol_x != null && info.vol_x >= VOL_MULT && info.px15 != null){
+    row.res = '放量';
+  }
+}
+
+async function getCloses15(k){
+  const bucket = curBucket();
+  const c = LV[k];
+  if (c && c.b === bucket && c.closes && c.closes.length >= 160) return c.closes;
+  const rows = await candles15m(k);
+  if (!rows || rows.length < 120) return null;
+  const closes = rows.slice(-160).map((x) => x.c);
+  if (c && c.b === bucket) c.closes = closes;      // 顺手补上，不丢
+  return closes;
+}
+async function getBars(k, iv, count){
+  if (k.indexOf('okx:') === 0){
+    const b = await okxCandles(k, iv, count);
+    const out = b.slice(-count);
+    return out.length >= 30 ? out : null;
+  }
+  const end = Date.now();
+  const ms = BAR_MS[iv];
+  const raw = await hlPost({type: 'candleSnapshot',
+    req: {coin: k, interval: iv, startTime: end - ms * (count + 4), endTime: end}});
+  const bars = [];
+  for (const c of raw || []){
+    const t = +c.t, o = +c.o, h = +c.h, l = +c.l, cl = +c.c;
+    if (isFinite(t) && isFinite(cl)) bars.push({t: t, o: o, h: h, l: l, c: cl});
+  }
+  bars.sort((a, b) => a.t - b.t);
+  const out = bars.slice(-count);
+  if (out.length < 30) return null;
+  return out;
+}
+
+function tickMark(lab, st){
+  const mark = st === true ? '✓' : (st === false ? '✗' : '—');
+  const c = st === true ? 'up' : (st === false ? 'down' : 'faint');
+  return '<span class="tk"><i>' + lab + '</i><b class="' + c + '">' + mark + '</b></span>';
+}
+function sigRow(r){
+  const d = r.dir === 'long' ? '<em class="up">多</em>'
+          : (r.dir === 'short' ? '<em class="down">空</em>' : '<em class="faint">观望</em>');
+  const on = CH && CH.sym === r.sym ? ' on' : '';
+  const top = (SIG && SIG.rows && SIG.rows[0] && SIG.rows[0].sym === r.sym) ? ' top' : '';
+  let l1 = '';
+  if (r.entry && r.entry.length === 2){
+    l1 = '<span class="num">' + tkf(r.entry[0]) + '–' + tkf(r.entry[1]) + '</span>' +
+         ' · 损 <span class="num">' + tkf(r.stop) + '</span>' +
+         ' · <span class="num">' + (r.rr == null ? '—' : r.rr) + ':1</span>';
+  } else if (r.gap){
+    l1 = esc(r.gap);
+  }
+  const l2 = (r.entry && r.entry.length === 2) ? (r.note ? esc(r.note) : '')
+           : ((r.gap && r.note) ? esc(r.note) : '');
+  return '<div class="srow' + top + on + '" data-k="' + esc(r.sym) + '">' +
+    '<span class="sl"><b class="mono">' + esc(code(r.sym)) + '</b>' + d +
+      (r.res ? '<i class="res ' + (r.res === '共振' ? 'up' : 'amber') + '">' + r.res + '</i>' : '') +
+    '</span>' +
+    '<span class="smk">' + tickMark('15m', r.st15) + tickMark('5m', r.st5) + tickMark('1m', r.st1) + '</span>' +
+    '<span class="ss"><p class="sline">' + (l1 || '—') + '</p>' +
+      (l2 ? '<p class="sline faint">' + l2 + '</p>' : '') + '</span>' +
+    '</div>';
+}
+function renderSigs(){
+  const box = $('sigs');
+  if (!SIG || !(SIG.rows || []).length){
+    box.innerHTML = '<div class="empty">信号暂不可用</div>';
+    $('sigmeta').textContent = '';
+    return;
+  }
+  const near = SIG.rows.filter((r) => r.entry && r.entry.length === 2);
+  if (!near.length){
+    box.innerHTML = '<div class="empty">暂时没有临近可开单的标的</div>';
+    $('sigmeta').textContent = '信号 ' + hm(SIG.ts);
+    return;
+  }
+  box.innerHTML = near.map(sigRow).join('');
+  $('sigmeta').textContent = '信号 ' + hm(SIG.ts) + ' · ' + near.length + ' 只';
+  syncSel();
+  if (typeof placeK === 'function') placeK();
+}
+
+async function scanSignals(){
+  if (SIG_BUSY) return;
+  SIG_BUSY = true;
+  SIG_DONE = 0;
+  const t0 = performance.now();
+  const keys = SYMBOLS.map((s) => s.k);
+  const rows = [];
+  $('sigmeta').textContent = '扫描中 0/' + keys.length;
+  await pool(keys, 8, async (k) => {
+    try {
+      const c15 = await getCloses15(k);
+      if (!c15) throw new Error('no15');
+      const two = await Promise.all([getBars(k, '5m', 120), getBars(k, '1m', 90)]);
+      if (!two[0] || !two[1]) throw new Error('bars');
+      const r = sigOf(k, c15, two[0], two[1]);
+      if (r) rows.push(r);
+    } catch (e) {}
+    SIG_DONE++;
+    $('sigmeta').textContent = '扫描中 ' + SIG_DONE + '/' + keys.length;
+  });
+  if (rows.length){
+    for (const r of rows){ if (r.dir !== 'flat') markRes(r, DER_INFO[r.sym]); }
+    const rank = {'共振': 0, '放量': 1, '': 2, '拥挤': 3};
+    rows.sort((a, b) =>
+      (b.score - a.score) ||
+      ((rank[a.res || ''] != null ? rank[a.res || ''] : 2) - (rank[b.res || ''] != null ? rank[b.res || ''] : 2)) ||
+      (a.closeness - b.closeness) ||
+      (a.sym < b.sym ? -1 : (a.sym > b.sym ? 1 : 0)));
+    SIG = {ts: Math.floor(Date.now() / 1000), rows: rows.slice(0, SIG_LIMIT),
+           ms: Math.round(performance.now() - t0), scanned: keys.length};
+    renderSigs();
+  } else {
+    SIG = null;
+    renderSigs();
+  }
+  SIG_BUSY = false;
+}
+
+/* ================= 恐贪 ================= */
+function fngParse(raw){
+  const days = [];
+  for (const d of raw.data || []){
+    const t = parseInt(d.timestamp, 10);
+    const v = Math.round(parseFloat(d.value));
+    if (isFinite(t) && t > 0 && isFinite(v)) days.push({t: t, v: v, c: d.value_classification || ''});
+  }
+  days.sort((a, b) => a.t - b.t);
+  if (!days.length) throw new Error('空');
+  const cur = days[days.length - 1];
+  let mn = Infinity, mx = -Infinity;
+  for (const d of days){ if (d.v < mn) mn = d.v; if (d.v > mx) mx = d.v; }
+  return {value: cur.v, cls: cur.c, cls_cn: FNG_CN[cur.c] || cur.c, ts: cur.t, days: days,
+          min: mn, max: mx, stale: false};
+}
+function fngZone(v){
+  if (v == null) return 'z-faint';
+  if (v < 25) return 'z-down';
+  if (v < 45) return 'z-amber';
+  if (v < 55) return 'z-faint';
+  if (v < 75) return 'z-up';
+  return 'z-deep';
+}
+function sparkSvg(days){
+  const n = days.length || 1;
+  const W = 118, H = 24, pitch = W / n, bw = Math.max(1.6, pitch - 1.1);
+  let g = '';
+  for (let i = 0; i < n; i++){
+    const v = Math.max(1, Math.min(100, days[i].v));
+    const h = Math.max(1.3, v / 100 * H);
+    g += '<rect class="' + fngZone(days[i].v) + '" x="' + (i * pitch).toFixed(1) +
+         '" y="' + (H - h).toFixed(1) + '" width="' + bw.toFixed(1) +
+         '" height="' + h.toFixed(1) + '"/>';
+  }
+  return '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">' +
+    '<line x1="0" y1="' + (H / 2).toFixed(1) + '" x2="' + W + '" y2="' + (H / 2).toFixed(1) +
+    '" stroke="#1e2530" stroke-width="1"/>' + g + '</svg>';
+}
+function renderFng(data){
+  const box = $('fng');
+  if (!data){
+    box.innerHTML = '<div class="empty">恐贪指数：数据源不可用</div>';
+    $('fngmeta').textContent = '';
+    return;
+  }
+  const z = fngZone(data.value);
+  const day = new Date((data.ts + 8 * 3600) * 1000);
+  const dateTxt = p2(day.getUTCMonth() + 1) + '-' + p2(day.getUTCDate());
+  box.innerHTML = '<div class="fng"><div class="fv">' +
+    '<b class="' + z + '">' + esc(data.value) + '</b>' +
+    '<i class="' + z + '">' + esc(data.cls_cn || data.cls) + '</i></div>' +
+    '<div class="fs">' + sparkSvg(data.days || []) +
+      '<span>30 天 ' + data.min + '–' + data.max + '</span>' +
+    '</div></div>';
+  $('fngmeta').textContent = '日频 · ' + dateTxt;
+}
+async function fetchFng(){
+  const cache = jload(LS_FNG, null);
+  const now = Date.now() / 1000;
+  if (cache && cache.data && now - (cache.ts || 0) < 3600){
+    renderFng(cache.data);
+    return;
+  }
+  try {
+    const raw = await jget(FNG_URL);
+    const data = fngParse(raw);
+    jsave(LS_FNG, {ts: now, data: data});
+    renderFng(data);
+  } catch (e) {
+    if (cache && cache.data && now - (cache.ts || 0) <= 6 * 3600){
+      const old = Object.assign({}, cache.data, {stale: true, age_min: Math.floor((now - cache.ts) / 60)});
+      renderFng(old);
+    } else {
+      renderFng(null);
+    }
+  }
+}
+
+/* ================= K 线 ================= */
+const CH = {sym: '', iv: '5m', bars: [], cache: {}};
+let KHIDDEN = false;
+let KFROM = 'board';
+let CH_INFLIGHT = null;
+try {
+  const saved = JSON.parse(sessionStorage.getItem('wb_k') || 'null');
+  if (saved && saved.sym){ CH.sym = saved.sym; CH.iv = saved.iv || '5m'; }
+} catch (e) {}
+
+function pickInitialSymbol(){
+  if (!CH.sym) CH.sym = 'BTC';
+  syncSel();
+  loadChart(true);
+}
+function syncSel(){
+  document.querySelectorAll('.mrow, .srow, .drow').forEach((el) => {
+    el.classList.toggle('on', !KHIDDEN && el.dataset.k === CH.sym);
+  });
+  const ks = kEl('ksym');
+  if (ks) ks.textContent = code(CH.sym) + ' · ' + CH.iv;
+  const ivbox = (KMASTER || document).querySelectorAll('#kiv button');
+  ivbox.forEach((b) => b.classList.toggle('on', b.dataset.iv === CH.iv));
+}
+function drawChart(){
+  const box = kEl('chart');
+  if (!box) return;
+  const bars = CH.bars;
+  if (!bars.length){
+    box.innerHTML = '<div class="cmsg">' + (CH_INFLIGHT ? '读取中…' : 'K 线未获取') + '</div>';
+    return;
+  }
+  const W = Math.max(200, box.clientWidth || 320);
+  const H = box.clientHeight || 190;
+  const PL = 2, PR = 56, PT = 9, PB = 15;
+  const pw = W - PL - PR, ph = H - PT - PB;
+  let lo = Infinity, hi = -Infinity;
+  for (const b of bars){ if (b.l < lo) lo = b.l; if (b.h > hi) hi = b.h; }
+  const symLv = LV[CH.sym] || {};
+  const lvls = (symLv.up || []).concat(symLv.down || []).map((x) => x.v);
+  for (const p of lvls){ if (p < lo) lo = p; if (p > hi) hi = p; }
+  if (!isFinite(lo) || !isFinite(hi)){ box.innerHTML = '<div class="cmsg">K 线未获取</div>'; return; }
+  if (lo === hi){ lo -= 1; hi += 1; }
+  const sp = hi - lo; lo -= sp * 0.05; hi += sp * 0.05;
+  const X = (i) => PL + (i + 0.5) * pw / bars.length;
+  const Y = (p) => PT + (hi - p) / (hi - lo) * ph;
+  const bw = Math.max(1, pw / bars.length * 0.6);
+
+  let g = '<line class="ax" x1="' + (PL + pw) + '" y1="' + PT + '" x2="' + (PL + pw) + '" y2="' + (PT + ph) + '"/>';
+  for (const p of lvls){
+    if (p > hi || p < lo) continue;
+    const y = Y(p);
+    g += '<line class="lvl" x1="' + PL + '" y1="' + y.toFixed(1) + '" x2="' + (PL + pw) + '" y2="' + y.toFixed(1) + '"/>' +
+         '<text class="lb" x="' + (PL + pw + 5) + '" y="' + (y + 2.8).toFixed(1) + '">' + esc(fmtNum(p)) + '</text>';
+  }
+  for (let i = 0; i < bars.length; i++){
+    const b = bars[i], up = b.c >= b.o, x = X(i);
+    const top = Math.min(Y(b.o), Y(b.c)), bot = Math.max(Y(b.o), Y(b.c));
+    g += '<line class="' + (up ? 'candle-u' : 'candle-d') + '" x1="' + x.toFixed(1) + '" y1="' + Y(b.h).toFixed(1) +
+         '" x2="' + x.toFixed(1) + '" y2="' + Y(b.l).toFixed(1) + '"/>' +
+         '<rect class="' + (up ? 'candle-u' : 'candle-d') + '" x="' + (x - bw / 2).toFixed(1) +
+         '" y="' + top.toFixed(1) + '" width="' + bw.toFixed(1) +
+         '" height="' + Math.max(0.8, bot - top).toFixed(1) + '"/>';
+  }
+  const last = bars[bars.length - 1].c, py = Y(last);
+  g += '<line class="now" x1="' + PL + '" y1="' + py.toFixed(1) + '" x2="' + (PL + pw) + '" y2="' + py.toFixed(1) + '"/>' +
+       '<rect class="tagbg" x="' + (PL + pw + 2) + '" y="' + (py - 6).toFixed(1) + '" width="52" height="12" rx="1"/>' +
+       '<text class="ntag" x="' + (PL + pw + 5) + '" y="' + (py + 2.9).toFixed(1) + '">' + esc(fmtNum(last)) + '</text>';
+  const t = (ms) => { const d = new Date(ms + 8 * 3600 * 1000);
+    return p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes()); };
+  g += '<text x="' + PL + '" y="' + (H - 3) + '">' + t(bars[0].t) + '</text>' +
+       '<text x="' + (PL + pw) + '" y="' + (H - 3) + '" text-anchor="end">' + t(bars[bars.length - 1].t) + '</text>';
+  box.innerHTML = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">' + g + '</svg>';
+  const kn = document.getElementById('knote');
+  if (kn) kn.textContent = code(CH.sym) + ' · ' + CH.iv + ' · 虚线＝自动关口 · 白线＝现价';
+}
+async function chartCandles(sym, iv, count){
+  if (sym.indexOf('okx:') === 0){
+    const b = await okxCandles(sym, iv, count);
+    if (!b.length) throw new Error('empty');
+    return b.slice(-count);
+  }
+  const end = Date.now(), ms = BAR_MS[iv];
+  const raw = await hlPost({type: 'candleSnapshot',
+    req: {coin: sym, interval: iv, startTime: end - ms * (count + 6), endTime: end}});
+  const bars = [];
+  for (const c of raw || []){
+    const t = +c.t, o = +c.o, h = +c.h, l = +c.l, cl = +c.c;
+    if (isFinite(t) && isFinite(cl)) bars.push({t: t, o: o, h: h, l: l, c: cl});
+  }
+  bars.sort((a, b) => a.t - b.t);
+  if (!bars.length) throw new Error('empty');
+  return bars.slice(-count);
+}
+async function loadChart(force, silent){
+  const key = CH.sym + '|' + CH.iv;
+  const hit = CH.cache[key];
+  if (!force && hit && Date.now() - hit.at < 45000){
+    CH.bars = hit.bars; drawChart(); return;
+  }
+  if (CH_INFLIGHT === key) return;
+  CH_INFLIGHT = key;
+  if (!silent){ const cb = document.getElementById('chart'); if (cb) cb.innerHTML = '<div class="cmsg">读取中…</div>'; }
+  try {
+    const bars = await chartCandles(CH.sym, CH.iv, 90);
+    CH.bars = bars;
+    CH.cache[key] = {at: Date.now(), bars: bars};
+    drawChart();
+  } catch (e) {
+    if (silent) return;
+    CH.bars = [];
+    const cb = document.getElementById('chart'); if (cb) cb.innerHTML = '<div class="cmsg">K 线未获取</div>';
+    const kn = document.getElementById('knote'); if (kn) kn.textContent = '取不到就不画，不拿旧图顶。';
+  } finally {
+    if (CH_INFLIGHT === key) CH_INFLIGHT = null;
+  }
+}
+
+let KANCHOR = null;
+let KMASTER = null;
+function isNarrow(){ return window.matchMedia('(max-width:719.9px)').matches; }
+function kEl(id){
+  if (!KMASTER) KMASTER = document.getElementById('ksec');
+  return (KMASTER && KMASTER.querySelector('#' + id)) || document.getElementById(id);
+}
+function placeK(){
+  if (!KMASTER) KMASTER = document.getElementById('ksec');
+  const sec = KMASTER || document.getElementById('ksec');
+  if (!sec) return;
+  if (!KANCHOR){
+    KANCHOR = document.createElement('div');
+    KANCHOR.id = 'kanchor';
+    sec.parentNode.insertBefore(KANCHOR, sec);
+  }
+  const q = function(sel){ return CH.sym ? document.querySelector(sel) : null; };
+  const inSig = q('#sigs .srow[data-k="' + CH.sym + '"]');
+  const inMtx = q('#board .mrow[data-k="' + CH.sym + '"]');
+  const inDrv = q('#derivs .drow[data-k="' + CH.sym + '"]');
+  const row = KFROM === 'sig' ? (inSig || inMtx || inDrv)
+            : KFROM === 'drv' ? (inDrv || inMtx || inSig)
+            : (inMtx || inSig || inDrv);
+  const inline = !KHIDDEN && isNarrow() && !!row;
+  if (inline){
+    if (row.nextElementSibling !== sec) row.parentNode.insertBefore(sec, row.nextSibling);
+  } else if (sec.parentNode !== KANCHOR.parentNode || sec.previousElementSibling !== KANCHOR){
+    KANCHOR.parentNode.insertBefore(sec, KANCHOR.nextSibling);
+  }
+  sec.classList.toggle('inline', inline);
+  drawChart();
+}
+function renderKlevels(){
+  const box = kEl('klv');
+  if (!box) return;
+  const lv = LV[CH.sym] || {};
+  const p = PX[CH.sym] || {};
+  const up = lv.up || [], dn = lv.down || [];
+  const px = p.px != null ? p.px : null;
+  if (!up.length && !dn.length && px == null){ box.innerHTML = ''; return; }
+  const cell = (lab, o) => {
+    if (!o) return '<span class="g none"><u>' + lab + '</u><b>—</b></span>';
+    const d = px ? (o.v / px - 1) * 100 : null;
+    const hit = d != null && d < 0;
+    return '<span class="g' + (hit ? ' hit' : '') + '"><u>' + lab + '</u><b>' + esc(o.s) + '</b>' +
+      (d == null ? '' : '<i>' + fmtPct(d) + '</i>') + '</span>';
+  };
+  let html = '';
+  if (!up.length && !dn.length){
+    html = '<span class="g none"><u>压力 · 支撑</u><b>读取中…</b></span>';
+  } else {
+    if (up.length) html += cell('压力', up[0]);
+    if (up.length > 1) html += cell('压力', up[1]);
+    if (dn.length) html += cell('支撑', dn[dn.length - 1]);
+  }
+  box.innerHTML = html;
+}
+function signed(v, d){
+  return (v > 0 ? '+' : (v < 0 ? '−' : '')) + Math.abs(v).toFixed(d);
+}
+function renderKread(){
+  const box = kEl('kread');
+  if (!box) return;
+  box.innerHTML = '';
+  const p = PX[CH.sym];
+  if (!p || p.fr == null || !isFinite(p.fr)) return;
+  const fh = p.fr * 100, ann = p.fr * 24 * 365 * 100;
+  const upDown = ann > 0 ? '多头付空头' : (ann < 0 ? '空头付多头' : '持平');
+  const hi = Math.abs(ann) >= FUND_APR_HIT ? 'amber' : '';
+  let html = '<div class="kr"><i>资金费</i>' +
+    '<b class="' + hi + '">' + signed(fh, 4) + '%/h</b>' +
+    '<b class="' + hi + '">年化 ' + signed(ann, 1) + '%</b>' +
+    '<span class="tail">' + upDown + '</span></div>';
+  if (Math.abs(ann) >= FUND_APR_HIT){
+    html += '<div class="khint">资金费年化 ' + signed(ann, 0) +
+      '% · 单边拥挤，注意反向风险</div>';
+  }
+  box.innerHTML = html;
+}
+
+function selectSymbol(sym, from){
+  if (!sym) return;
+  KHIDDEN = false;
+  if (from) KFROM = from;
+  if (CH.sym !== sym){ CH.sym = sym; CH.bars = []; }
+  syncSel();
+  renderKread();
+  renderKlevels();
+  placeK();
+  try { sessionStorage.setItem('wb_k', JSON.stringify({sym: CH.sym, iv: CH.iv})); } catch (e) {}
+  loadChart(false);
+}
+
+/* ================= 事件 ================= */
+function tapRow(row, from){
+  const k = row.dataset.k;
+  if (k && k === CH.sym && !KHIDDEN){
+    KHIDDEN = true;
+    syncSel();
+    placeK();
+    return;
+  }
+  selectSymbol(k, from);
+}
+$('board').addEventListener('click', (ev) => {
+  const row = ev.target.closest('.mrow');
+  if (row) tapRow(row, 'board');
+});
+$('sigs').addEventListener('click', (ev) => {
+  const row = ev.target.closest('.srow');
+  if (row) tapRow(row, 'sig');
+});
+$('derivs').addEventListener('click', (ev) => {
+  const row = ev.target.closest('.drow');
+  if (row && row.dataset.k) tapRow(row, 'drv');
+});
+$('kiv').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button');
+  if (!b || b.dataset.iv === CH.iv) return;
+  CH.iv = b.dataset.iv;
+  CH.bars = [];
+  try { sessionStorage.setItem('wb_k', JSON.stringify({sym: CH.sym, iv: CH.iv})); } catch (e) {}
+  syncSel();
+  loadChart(false);
+});
+
+let rt = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(rt);
+  rt = setTimeout(() => { placeK(); drawChart(); }, 120);
+});
+window.addEventListener('orientationchange', () => setTimeout(() => { placeK(); drawChart(); }, 250));
+
+/* ================= 时钟 / 15m 关口倒计时 ================= */
+let LAST_BUCKET = -1;
+function tick(){
+  const now = Date.now();
+  $('clk').textContent = clockTxt(now);
+  const b = Math.floor(now / BUCKET_MS);
+  const closeMs = (b + 1) * BUCKET_MS;
+  const mins = Math.round((closeMs - now) / 60000);
+  $('nextv').textContent = hm(Math.floor(closeMs / 1000));
+  const dl = $('delta');
+  dl.textContent = mins < 60 ? '·' + mins + 'min' : '·' + Math.round(mins / 60) + 'h';
+  if (LAST_BUCKET < 0){
+    LAST_BUCKET = b;
+  } else if (b !== LAST_BUCKET){
+    LAST_BUCKET = b;
+    refreshCycle(true);
+  }
+}
+
+/* ================= 刷新循环 ================= */
+let BOOT_T0 = performance.now();
+let REFRESH_BUSY = false;
+
+async function refreshPrices(){
+  const errs = await fetchPrices();
+  snapKeep();
+  renderBoard();
+  renderDerivs();
+  renderKread();
+  return errs;
+}
+async function refreshCycle(){
+  if (REFRESH_BUSY) return;
+  REFRESH_BUSY = true;
+  try {
+    await refreshPrices();
+    await runLevels(false);
+    renderDerivs();
+    if (!document.hidden) await scanSignals();
+  } finally {
+    REFRESH_BUSY = false;
+  }
+}
+$('rf').addEventListener('click', async () => {
+  if (REFRESH_BUSY) return;
+  REFRESH_BUSY = true;
+  try {
+    await refreshPrices();
+    await runLevels(true);
+    await scanSignals();
+    fetchFng();
+    fetchEqn();
+    loadChart(true);
+  } finally { REFRESH_BUSY = false; }
+});
+
+/* ================= 启动 ================= */
+tick();
+setInterval(tick, 1000);
+
+(async function boot(){
+  BOOT_T0 = performance.now();
+  snapLoad();
+  const savedLv = jload(LS_LV, null);
+  if (savedLv && typeof savedLv === 'object'){ for (const k in savedLv) LV[k] = savedLv[k]; }
+  renderBoard();                        // 老缓存先秒出（若有）
+  tick();
+  const errs = await fetchPrices();     // 首屏：metaAndAssetCtxs（crypto + xyz）+ OKX
+  PERF.priceMs = performance.now() - BOOT_T0;
+  snapKeep();
+  renderBoard();                        // 39 只现价/涨跌/费率立刻亮出
+  renderDerivs();
+  fetchEqn();
+  fetchFng();
+  if (!CH.sym) pickInitialSymbol(); else { syncSel(); renderKread(); renderKlevels(); loadChart(true); }
+  await runLevels(false);               // 8 路并发 15m K 线，回来一只算一只、局部更新该行
+  renderDerivs();                       // 15m 成交量倍数到位后再刷一次异动
+  scanSignals();                        // 三周期信号（后台）
+  setInterval(() => { if (!document.hidden) refreshPrices(); }, 30000);
+  setInterval(() => { if (!document.hidden) scanSignals(); }, 90000);
+  setInterval(() => { if (!document.hidden) fetchEqn(); }, 120000);
+  setInterval(() => { if (!document.hidden) fetchFng(); }, 300000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    refreshCycle();
+    fetchFng();
+    if (CH.sym) loadChart(true, true);
+  });
+})();
+</script>
+</body>
+</html>

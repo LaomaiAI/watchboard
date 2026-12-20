@@ -69,6 +69,32 @@ main{padding:0 10px calc(18px + env(safe-area-inset-bottom))}
   overflow:hidden;text-overflow:ellipsis}
 .empty{font-size:14px;color:var(--faint);padding:9px 0}
 
+/* ============ ⚡ 关口破位 ============ */
+.brks{border-top:1px solid var(--line)}
+.brkrow{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;
+  align-items:center;padding:9px 0 9px 10px;position:relative;
+  border-bottom:1px solid var(--line2);cursor:pointer;min-height:48px}
+.brkrow:active{background:var(--panel)}
+.brkrow.on{background:var(--panel2)}
+.brkrow.on::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:2px;
+  border-radius:1px;background:var(--amber)}
+.brkrow .bl1{display:flex;align-items:center;gap:8px;min-width:0}
+.brkrow .btk{font-size:15px;font-weight:500;letter-spacing:.03em;color:var(--ink);white-space:nowrap}
+.brkrow .bdir{display:inline-block;padding:1px 6px;border-radius:5px;font-size:11.5px;
+  letter-spacing:.03em;border:1px solid;white-space:nowrap;line-height:1.5}
+.brkrow .bdir.up{color:#3ddc97;border-color:#3ddc9766}
+.brkrow .bdir.down{color:#ff7a84;border-color:#ff7a8466}
+.brkrow .btime{font-size:12px;color:var(--faint);white-space:nowrap;justify-self:end}
+.brkrow .bl2{grid-column:1 / -1;margin-top:4px;display:flex;flex-wrap:wrap;
+  align-items:baseline;column-gap:14px;row-gap:2px;font-size:13px;color:var(--dim);
+  font-variant-numeric:tabular-nums}
+.brkrow .bl2 span{white-space:nowrap}
+.brkrow .bl2 u{text-decoration:none;font-size:11.5px;letter-spacing:.04em;color:var(--faint);margin-right:4px}
+.brkrow .bl2 b{font-family:var(--mono);font-weight:500;color:var(--ink);letter-spacing:-.01em}
+.brkrow .bl2 b.up{color:var(--up)}
+.brkrow .bl2 b.down{color:var(--down)}
+.brkrow .bpct b{font-weight:600}
+
 /* ============ 临近可开单 ============ */
 .sigs{border-top:1px solid var(--line)}
 .srow{display:grid;grid-template-columns:62px auto minmax(0,1fr);column-gap:8px;
@@ -246,6 +272,11 @@ footer{margin:18px 0 0;padding-top:10px;border-top:1px solid var(--line);
 <div class="wrap">
 
   <section>
+    <div class="hd"><span class="t">⚡ 关口破位</span><span class="m mono" id="brkmeta"></span></div>
+    <div class="brks" id="brks"><div class="empty">暂无关口破位</div></div>
+  </section>
+
+  <section>
     <div class="hd"><span class="t">临近可开单</span><span class="m mono" id="sigmeta">—</span></div>
     <div class="sigs" id="sigs"><div class="empty">读取中…</div></div>
   </section>
@@ -291,6 +322,7 @@ footer{margin:18px 0 0;padding-top:10px;border-top:1px solid var(--line);
 <footer>
   行情与资金费取 Hyperliquid 永续（加密主盘 + xyz 股票盘；SAMSUNG 取 OKX 永续），每 30 秒刷新；恐贪指数取 alternative.me（日频）。<br>
   合约异动的 OI 变化由浏览器本地快照推算（5 分钟一档、留 4 小时），快照不够就显示 —；支撑位/压力位由浏览器用最近 200 根 15m K 线现算（每 15 分钟一轮、本地缓存），返回一只算一只。<br>
+  顶部「⚡ 关口破位」每 30 秒拿 39 只现价对比当前 15m 支撑/压力位，穿过 0.15% 以上即记（零冷却），留最近 60 分钟。<br>
   信号带三层判定用 K 线现算（15m 均线排列 / 5m 回踩 / 1m MACD+RSI），机械口径、只做提示，全部为公开行情推演，不连交易所、不下单。
 </footer>
 </main>
@@ -359,7 +391,8 @@ const VOL_MULT = 3.0, OI_FLAT = 0.2, PX_FLAT = 0.1;
 const SNAP_EVERY = 300, SNAP_KEEP = 4 * 3600, SNAP_MAX_GAP = 600;
 const FUND_HOT = 0.0001;                  // 每小时资金费 |fr| >= 0.0001（0.01%/h）高亮
 
-const LS_LV = 'wb_lv_v1', LS_SNAP = 'wb_oi_v1', LS_FNG = 'wb_fng_v1';
+const LS_LV = 'wb_lv_v1', LS_SNAP = 'wb_oi_v1', LS_FNG = 'wb_fng_v1', LS_BRK = 'wb_brk_v1';
+const LEVEL_BUF = 0.0015, BRK_KEEP = 60 * 60 * 1000, BRK_MAX = 30;   // 关口穿过 0.15% 算破位，留最近 60 分钟
 
 /* ================= 小工具 ================= */
 const $ = (id) => document.getElementById(id);
@@ -644,6 +677,7 @@ function computeLevel(k, rows, px, bucket){
   const closes = rows.slice(-160).map((x) => x.c);
   const vol = volRatio(rows);
   LV[k] = {b: bucket, up: lv.up, down: lv.down, closes: closes, vol: vol, at: Date.now(), ms: ms};
+  brkSeed(k, px);
   return ms;
 }
 
@@ -761,6 +795,113 @@ function updateRow(k){
   if (el){ el.outerHTML = matrixRow(k); }
   else { renderBoard(); return; }
   if (CH && CH.sym === k){ renderKlevels(); if (CH.bars.length) drawChart(); }
+}
+
+/* ================= ⚡ 关口破位（现价对比 15m 自动关口，零冷却） ================= */
+let BREAKS = [];        // [{t, k, dir, lvl, px}] 最新在前
+let BRK_ST = {};        // 关口 key -> 上一轮比对的现价
+
+function brkKey(k, dir, lvl){ return k + '|' + dir + '|' + Math.round(lvl * 1e6); }
+function brkLoad(){
+  const d = jload(LS_BRK, null);
+  BREAKS = [];
+  if (d && Array.isArray(d.b)){
+    for (const x of d.b){
+      if (x && isFinite(x.t) && x.k && (x.dir === 'up' || x.dir === 'down') && x.lvl > 0){
+        BREAKS.push({t: Number(x.t), k: String(x.k), dir: x.dir, lvl: Number(x.lvl),
+                     px: Number(x.px) || 0});
+      }
+    }
+    BREAKS.sort((a, b) => b.t - a.t);
+  }
+}
+function brkSave(){ jsave(LS_BRK, {b: BREAKS.slice(0, BRK_MAX)}); }
+function brkLevels(k){
+  const lv = LV[k] || {};
+  const out = [];
+  for (const o of (lv.up || [])) out.push({dir: 'up', v: o.v});
+  for (const o of (lv.down || [])) out.push({dir: 'down', v: o.v});
+  return out;
+}
+function brkSeed(k, px){                // 新算出一轮关口：以当时现价作基线
+  const lv = LV[k];
+  if (!lv || !(px > 0)) return;
+  const pre = k + '|';
+  for (const key in BRK_ST){ if (key.indexOf(pre) === 0) delete BRK_ST[key]; }
+  for (const l of brkLevels(k)) BRK_ST[brkKey(k, l.dir, l.v)] = px;
+}
+function brkPrune(now){
+  now = now || Date.now();
+  const out = [];
+  for (const b of BREAKS){
+    if (now - b.t > BRK_KEEP) continue;
+    const p = PX[b.k];
+    if (p && p.px > 0){                 // 现价回到关口另一侧：这次破位已失效
+      if (b.dir === 'up' && p.px < b.lvl) continue;
+      if (b.dir === 'down' && p.px > b.lvl) continue;
+    }
+    out.push(b);
+  }
+  out.sort((a, b) => b.t - a.t);
+  const next = out.length > BRK_MAX ? out.slice(0, BRK_MAX) : out;
+  const changed = next.length !== BREAKS.length;
+  BREAKS = next;
+  return changed;
+}
+function checkBreaks(){
+  const now = Date.now();
+  let dirty = false;
+  const live = {};
+  for (const s of SYMBOLS){
+    const k = s.k, p = PX[k], lv = LV[k];
+    if (!p || !(p.px > 0) || !lv) continue;
+    const px = p.px;
+    for (const l of brkLevels(k)){
+      const key = brkKey(k, l.dir, l.v);
+      live[key] = 1;
+      const prev = BRK_ST[key];
+      BRK_ST[key] = px;
+      if (prev == null) continue;       // 第一次见这个关口：只记基线
+      const hit = l.dir === 'up'
+        ? (prev < l.v && px >= l.v * (1 + LEVEL_BUF))
+        : (prev > l.v && px <= l.v * (1 - LEVEL_BUF));
+      if (hit){ BREAKS.unshift({t: now, k: k, dir: l.dir, lvl: l.v, px: px}); dirty = true; }
+    }
+  }
+  for (const key in BRK_ST){ if (!live[key]) delete BRK_ST[key]; }
+  if (brkPrune(now)) dirty = true;
+  if (dirty) brkSave();
+  renderBreaks();
+}
+function brkRow(b){
+  const p = PX[b.k];
+  const px = (p && p.px > 0) ? p.px : b.px;
+  const dist = px > 0 ? (px / b.lvl - 1) * 100 : null;
+  const on = CH && CH.sym === b.k ? ' on' : '';
+  const d = new Date(b.t + 8 * 3600 * 1000);
+  const tm = p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes());
+  const dirCls = b.dir === 'up' ? 'up' : 'down';
+  const dirTxt = b.dir === 'up' ? '上穿压力' : '下穿支撑';
+  const pctCls = dist == null ? '' : (dist > 0 ? 'up' : (dist < 0 ? 'down' : ''));
+  return '<div class="brkrow' + on + '" data-k="' + esc(b.k) + '">' +
+    '<div class="bl1"><span class="btk mono">' + esc(code(b.k)) + '</span>' +
+      '<span class="bdir ' + dirCls + '">' + dirTxt + '</span></div>' +
+    '<span class="btime mono">' + tm + '</span>' +
+    '<div class="bl2"><span><u>关口</u><b>' + esc(fmtLvl(b.lvl)) + '</b></span>' +
+      '<span><u>现价</u><b>' + esc(fmtNum(px)) + '</b></span>' +
+      '<span class="bpct"><u>距关口</u><b class="' + pctCls + '">' +
+        (dist == null ? '—' : fmtPct(dist)) + '</b></span></div>' +
+    '</div>';
+}
+function renderBreaks(){
+  const box = $('brks');
+  if (!box) return;
+  box.innerHTML = BREAKS.length ? BREAKS.map(brkRow).join('')
+    : '<div class="empty">暂无关口破位</div>';
+  const mt = $('brkmeta');
+  if (mt) mt.textContent = BREAKS.length ? '近 60 分钟 · ' + BREAKS.length + ' 条' : '实时比对 39 只';
+  syncSel();
+  placeK();
 }
 
 /* ================= 合约异动（浏览器本地快照推算 OI 变化） ================= */
@@ -1382,7 +1523,7 @@ function pickInitialSymbol(){
   loadChart(true);
 }
 function syncSel(){
-  document.querySelectorAll('.mrow, .srow, .drow').forEach((el) => {
+  document.querySelectorAll('.mrow, .srow, .drow, .brkrow').forEach((el) => {
     el.classList.toggle('on', !KHIDDEN && el.dataset.k === CH.sym);
   });
   const ks = kEl('ksym');
@@ -1501,12 +1642,14 @@ function placeK(){
     sec.parentNode.insertBefore(KANCHOR, sec);
   }
   const q = function(sel){ return CH.sym ? document.querySelector(sel) : null; };
+  const inBrk = q('#brks .brkrow[data-k="' + CH.sym + '"]');
   const inSig = q('#sigs .srow[data-k="' + CH.sym + '"]');
   const inMtx = q('#board .mrow[data-k="' + CH.sym + '"]');
   const inDrv = q('#derivs .drow[data-k="' + CH.sym + '"]');
-  const row = KFROM === 'sig' ? (inSig || inMtx || inDrv)
-            : KFROM === 'drv' ? (inDrv || inMtx || inSig)
-            : (inMtx || inSig || inDrv);
+  const row = KFROM === 'brk' ? (inBrk || inMtx || inSig || inDrv)
+            : KFROM === 'sig' ? (inSig || inMtx || inDrv || inBrk)
+            : KFROM === 'drv' ? (inDrv || inMtx || inSig || inBrk)
+            : (inMtx || inSig || inDrv || inBrk);
   const inline = !KHIDDEN && isNarrow() && !!row;
   if (inline){
     if (row.nextElementSibling !== sec) row.parentNode.insertBefore(sec, row.nextSibling);
@@ -1596,6 +1739,10 @@ $('sigs').addEventListener('click', (ev) => {
   const row = ev.target.closest('.srow');
   if (row) tapRow(row, 'sig');
 });
+$('brks').addEventListener('click', (ev) => {
+  const row = ev.target.closest('.brkrow');
+  if (row) tapRow(row, 'brk');
+});
 $('derivs').addEventListener('click', (ev) => {
   const row = ev.target.closest('.drow');
   if (row && row.dataset.k) tapRow(row, 'drv');
@@ -1642,6 +1789,7 @@ let REFRESH_BUSY = false;
 
 async function refreshPrices(){
   const errs = await fetchPrices();
+  checkBreaks();
   snapKeep();
   renderBoard();
   renderDerivs();
@@ -1680,12 +1828,15 @@ setInterval(tick, 1000);
 (async function boot(){
   BOOT_T0 = performance.now();
   snapLoad();
+  brkLoad();
   const savedLv = jload(LS_LV, null);
   if (savedLv && typeof savedLv === 'object'){ for (const k in savedLv) LV[k] = savedLv[k]; }
   renderBoard();                        // 老缓存先秒出（若有）
+  renderBreaks();
   tick();
   const errs = await fetchPrices();     // 首屏：metaAndAssetCtxs（crypto + xyz）+ OKX
   PERF.priceMs = performance.now() - BOOT_T0;
+  checkBreaks();
   snapKeep();
   renderBoard();                        // 39 只现价/涨跌/费率立刻亮出
   renderDerivs();

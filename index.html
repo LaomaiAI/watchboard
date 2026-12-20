@@ -40,6 +40,9 @@ header{
   border:1px solid var(--line);border-radius:2px;padding:1px 6px 2px;margin-left:5px;
 }
 .btn:active{color:var(--ink);border-color:var(--faint)}
+.btn.snd{color:var(--faint)}
+.btn.snd.on{color:var(--amber);border-color:#e6a94a88;background:#151109}
+@media (max-width:520px){.bar .src{display:none}}
 .status{display:flex;align-items:stretch;margin-top:5px;padding-bottom:6px}
 .c{display:flex;flex-direction:column;gap:0;padding-right:10px;margin-right:10px;
   border-right:1px solid var(--line);min-width:0}
@@ -257,13 +260,14 @@ footer{margin:18px 0 0;padding-top:10px;border-top:1px solid var(--line);
     <span class="brand mono">WATCH DESK</span>
     <span class="src mono">HYPERLIQUID · 公开行情</span>
     <span class="px mono" id="pxv">PX —</span>
+    <button class="btn snd" id="snd" aria-pressed="false" title="声音提醒开关">🔔 声音提醒</button>
     <button class="btn" id="rf">刷新</button>
   </div>
   <div class="status">
     <div class="c"><i>北京</i><b class="mono" id="clk">--:--:--</b></div>
     <div class="c"><i>15m 关口 · 下一轮</i><b class="mono"><span class="dot off" id="dot"></span><span id="nextv">—</span><span class="dl" id="delta"></span></b></div>
     <div class="c"><i>节奏</i><b class="mono">15m</b></div>
-    <div class="c"><i>观察池</i><b class="mono">39</b></div>
+    <div class="c"><i>观察池</i><b class="mono">38</b></div>
   </div>
 </header>
 <div class="alert" id="alert"></div>
@@ -320,9 +324,9 @@ footer{margin:18px 0 0;padding-top:10px;border-top:1px solid var(--line);
 </div>
 
 <footer>
-  行情与资金费取 Hyperliquid 永续（加密主盘 + xyz 股票盘；SAMSUNG 取 OKX 永续），每 30 秒刷新；恐贪指数取 alternative.me（日频）。<br>
+  行情与资金费取 Hyperliquid 永续（加密主盘 + xyz 股票盘），每 30 秒刷新；恐贪指数取 alternative.me（日频）。<br>
   合约异动的 OI 变化由浏览器本地快照推算（5 分钟一档、留 4 小时），快照不够就显示 —；支撑位/压力位由浏览器用最近 200 根 15m K 线现算（每 15 分钟一轮、本地缓存），返回一只算一只。<br>
-  顶部「⚡ 关口破位」每 30 秒拿 39 只现价对比当前 15m 支撑/压力位，穿过 0.15% 以上即记（零冷却），留最近 60 分钟。<br>
+  顶部「⚡ 关口破位」每 30 秒拿 38 只现价对比当前 15m 支撑/压力位与 15m/5m MA120，穿过 0.15% 以上即记（零冷却），留最近 60 分钟；🔔 声音提醒默认关闭，点开后「⚡ 关口破位」与「临近可开单」新增命中会响一声。<br>
   信号带三层判定用 K 线现算（15m 均线排列 / 5m 回踩 / 1m MACD+RSI），机械口径、只做提示，全部为公开行情推演，不连交易所、不下单。
 </footer>
 </main>
@@ -330,9 +334,8 @@ footer{margin:18px 0 0;padding-top:10px;border-top:1px solid var(--line);
 <script>
 'use strict';
 
-/* ================= 常量与观察池（39 只） ================= */
+/* ================= 常量与观察池（38 只） ================= */
 const HL_API = 'https://api.hyperliquid.xyz/info';
-const OKX_API = 'https://www.okx.com/api/v5';
 const FNG_URL = 'https://api.alternative.me/fng/?limit=30';
 const EQN_URL = 'https://api.eqn.news/public/v1/news?channel=oi&limit=20';
 
@@ -358,7 +361,6 @@ const SYMBOLS = [
   {k:'xyz:LITE', src:'xyz', g:'存储 · 芯片'},
   {k:'xyz:GLW', src:'xyz', g:'存储 · 芯片'},
   {k:'xyz:TSM', src:'xyz', g:'存储 · 芯片'},
-  {k:'okx:SAMSUNG', src:'okx', g:'存储 · 芯片'},
 
   {k:'xyz:GOOGL', src:'xyz', g:'AI · 大科技'},
   {k:'xyz:MSFT', src:'xyz', g:'AI · 大科技'},
@@ -445,7 +447,7 @@ function fmtPct(v){
 }
 function cls(v){ return v == null ? '' : (v > 0 ? 'up' : (v < 0 ? 'down' : '')); }
 function code(sym){
-  return String(sym || '').replace(/^[a-z]+:/, '');   // xyz:/okx: 前缀不显示
+  return String(sym || '').replace(/^[a-z]+:/, '');   // xyz: 前缀不显示
 }
 function pxs(v){                                          // 信号里的价位写法
   if (v == null) return '—';
@@ -491,11 +493,6 @@ async function jget(url){
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.json();
 }
-async function okxGet(path){
-  const j = await jget(OKX_API + path);
-  if (String(j.code) !== '0') throw new Error('okx ' + j.code);
-  return j;
-}
 async function pool(items, limit, fn){
   let i = 0;
   const n = Math.max(1, Math.min(limit, items.length));
@@ -520,7 +517,7 @@ let SNAPS = [];       // OI 快照 [{ts, s:{k:{oi,px,fr}}}]
 let DER_INFO = {};    // 信号共振用
 const PERF = {priceMs: null, lvFirstMs: null, lvAllMs: null, lvMinMs: null, lvMaxMs: null};
 
-/* ================= 行情：1 次 metaAndAssetCtxs × 2 + OKX ================= */
+/* ================= 行情：1 次 metaAndAssetCtxs × 2（加密 + xyz） ================= */
 function parseCtx(raw, src, out){
   if (!Array.isArray(raw) || raw.length < 2) throw new Error('结构异常');
   const names = raw[0].universe.map((u) => u.name);
@@ -538,22 +535,6 @@ function parseCtx(raw, src, out){
                 oi: num(c.openInterest), vol: num(c.dayNtlVlm)};
   }
 }
-async function fetchOkx(){
-  const out = {};
-  const r = await okxGet('/market/tickers?instType=SWAP');
-  const t = (r.data || []).find((x) => x.instId === 'SAMSUNG-USDT-SWAP');
-  if (!t) return out;
-  const p = num(t.last);
-  if (!(p > 0)) return out;
-  const prev = num(t.open24h) || p;
-  let fr = null;
-  try {
-    const f = await okxGet('/public/funding-rate?instId=SAMSUNG-USDT-SWAP');
-    if (f.data && f.data[0]) fr = num(f.data[0].fundingRate) / 8;   // 8h 结算 -> 每小时
-  } catch (e) {}
-  out['okx:SAMSUNG'] = {px: p, chg: r2((p / prev - 1) * 100), fr, oi: null, vol: null};
-  return out;
-}
 async function fetchPrices(){
   const out = {};
   const errs = [];
@@ -561,9 +542,7 @@ async function fetchPrices(){
     (async () => { try { parseCtx(await hlPost({type: 'metaAndAssetCtxs'}), 'crypto', out); }
                    catch (e) { errs.push('crypto'); } })(),
     (async () => { try { parseCtx(await hlPost({type: 'metaAndAssetCtxs', dex: 'xyz'}), 'xyz', out); }
-                   catch (e) { errs.push('xyz'); } })(),
-    (async () => { try { Object.assign(out, await fetchOkx()); }
-                   catch (e) { errs.push('okx'); } })()
+                   catch (e) { errs.push('xyz'); } })()
   ];
   await Promise.all(jobs);
   if (Object.keys(out).length){
@@ -599,19 +578,7 @@ async function hlCandles15m(k){
   rows.sort((a, b) => a.t - b.t);
   return rows.slice(-200);
 }
-async function okxCandles(k, iv, limit){
-  const inst = k.split(':')[1] + '-USDT-SWAP';
-  const d = await okxGet('/market/candles?instId=' + inst + '&bar=' + iv + '&limit=' + limit);
-  const rows = [];
-  for (const c of d.data || []){
-    const t = +c[0], o = +c[1], h = +c[2], l = +c[3], cl = +c[4], v = +c[5];
-    if (isFinite(t) && isFinite(cl)) rows.push({t, o, h, l, c: cl, v: isFinite(v) ? v : 0});
-  }
-  rows.sort((a, b) => a.t - b.t);
-  return rows;
-}
 async function candles15m(k){
-  if (k.indexOf('okx:') === 0) return (await okxCandles(k, '15m', 200)).slice(-200);
   return hlCandles15m(k);
 }
 
@@ -676,8 +643,10 @@ function computeLevel(k, rows, px, bucket){
   const ms = performance.now() - t0;
   const closes = rows.slice(-160).map((x) => x.c);
   const vol = volRatio(rows);
-  LV[k] = {b: bucket, up: lv.up, down: lv.down, closes: closes, vol: vol, at: Date.now(), ms: ms};
+  const ma120 = closes.length >= 120 ? sma(closes, 120) : null;
+  LV[k] = {b: bucket, up: lv.up, down: lv.down, closes: closes, vol: vol, ma120: ma120, at: Date.now(), ms: ms};
   brkSeed(k, px);
+  if (ma120 > 0) brkMaSeed(k, '15m', ma120, px);
   return ms;
 }
 
@@ -700,7 +669,7 @@ function setLvMeta(){
 async function runLevels(force){
   if (LV_RUNNING){ LV_QUEUE = true; return; }
   const bucket = curBucket();
-  const todo = SYMBOLS.filter((s) => PX[s.k] && PX[s.k].px > 0 && (force || !LV[s.k] || LV[s.k].b !== bucket));
+  const todo = SYMBOLS.filter((s) => PX[s.k] && PX[s.k].px > 0 && (force || !LV[s.k] || LV[s.k].b !== bucket || LV[s.k].ma120 == null));
   setLvMeta();
   if (!todo.length) return;
   LV_RUNNING = true;
@@ -798,18 +767,21 @@ function updateRow(k){
 }
 
 /* ================= ⚡ 关口破位（现价对比 15m 自动关口，零冷却） ================= */
-let BREAKS = [];        // [{t, k, dir, lvl, px}] 最新在前
-let BRK_ST = {};        // 关口 key -> 上一轮比对的现价
+let BREAKS = [];        // [{t, k, dir, kind:'lvl'|'ma', ma:'15m'|'5m'|null, lvl, px}] 最新在前
+let BRK_ST = {};        // 关口/均线 key -> 上一轮比对的现价
+const MA5_120 = {};     // k -> 5m MA120（scanSignals 取 5m K 线时顺手算）
 
-function brkKey(k, dir, lvl){ return k + '|' + dir + '|' + Math.round(lvl * 1e6); }
+function brkKey(k, dir, lvl){ return k + '|lvl|' + dir + '|' + Math.round(lvl * 1e6); }
 function brkLoad(){
   const d = jload(LS_BRK, null);
   BREAKS = [];
   if (d && Array.isArray(d.b)){
     for (const x of d.b){
       if (x && isFinite(x.t) && x.k && (x.dir === 'up' || x.dir === 'down') && x.lvl > 0){
-        BREAKS.push({t: Number(x.t), k: String(x.k), dir: x.dir, lvl: Number(x.lvl),
-                     px: Number(x.px) || 0});
+        const kind = x.kind === 'ma' ? 'ma' : 'lvl';
+        BREAKS.push({t: Number(x.t), k: String(x.k), dir: x.dir, kind: kind,
+                     ma: kind === 'ma' ? (x.ma === '5m' ? '5m' : '15m') : null,
+                     lvl: Number(x.lvl), px: Number(x.px) || 0});
       }
     }
     BREAKS.sort((a, b) => b.t - a.t);
@@ -823,12 +795,24 @@ function brkLevels(k){
   for (const o of (lv.down || [])) out.push({dir: 'down', v: o.v});
   return out;
 }
-function brkSeed(k, px){                // 新算出一轮关口：以当时现价作基线
+function brkMas(k){
+  const lv = LV[k] || {};
+  const out = [];
+  if (lv.ma120 > 0) out.push({tf: '15m', v: lv.ma120});
+  if (MA5_120[k] > 0) out.push({tf: '5m', v: MA5_120[k]});
+  return out;
+}
+function brkSeed(k, px){                // 新算出一轮关口：以当时现价作基线（均线基线不动）
   const lv = LV[k];
   if (!lv || !(px > 0)) return;
-  const pre = k + '|';
+  const pre = k + '|lvl|';
   for (const key in BRK_ST){ if (key.indexOf(pre) === 0) delete BRK_ST[key]; }
-  for (const l of brkLevels(k)) BRK_ST[brkKey(k, l.dir, l.v)] = px;
+  for (const l of brkLevels(k)) BRK_ST[brkKey(k, l.dir, l.v)] = {px: px, u: px < l.v, d: px > l.v};
+}
+function brkMaSeed(k, tf, v, px){      // 只给第一次见到的均线建基线，之后保留穿越状态
+  if (!(v > 0) || !(px > 0)) return;
+  const key = k + '|ma|' + tf;
+  if (!BRK_ST[key]) BRK_ST[key] = {px: px, u: px < v, d: px > v};
 }
 function brkPrune(now){
   now = now || Date.now();
@@ -836,7 +820,7 @@ function brkPrune(now){
   for (const b of BREAKS){
     if (now - b.t > BRK_KEEP) continue;
     const p = PX[b.k];
-    if (p && p.px > 0){                 // 现价回到关口另一侧：这次破位已失效
+    if (p && p.px > 0){                 // 现价回到关口/均线另一侧：这次破位已失效
       if (b.dir === 'up' && p.px < b.lvl) continue;
       if (b.dir === 'down' && p.px > b.lvl) continue;
     }
@@ -847,6 +831,19 @@ function brkPrune(now){
   const changed = next.length !== BREAKS.length;
   BREAKS = next;
   return changed;
+}
+function brkEval(key, px, v, dirs){
+  // 带滞回的穿越确认：离开（或跌破）关口/均线这一侧才重新上膛，
+  // 价格过了线但不到 0.15% 不算破，下一拍继续越过 0.15% 仍会报，不丢。
+  let st = BRK_ST[key];
+  if (!st){ BRK_ST[key] = {px: px, u: px < v, d: px > v}; return null; }
+  if (px < v) st.u = true;
+  if (px > v) st.d = true;
+  const hit = [];
+  if (dirs.indexOf('up') >= 0 && st.u && px >= v * (1 + LEVEL_BUF)){ hit.push('up'); st.u = false; }
+  if (dirs.indexOf('down') >= 0 && st.d && px <= v * (1 - LEVEL_BUF)){ hit.push('down'); st.d = false; }
+  st.px = px;
+  return hit;
 }
 function checkBreaks(){
   const now = Date.now();
@@ -859,13 +856,20 @@ function checkBreaks(){
     for (const l of brkLevels(k)){
       const key = brkKey(k, l.dir, l.v);
       live[key] = 1;
-      const prev = BRK_ST[key];
-      BRK_ST[key] = px;
-      if (prev == null) continue;       // 第一次见这个关口：只记基线
-      const hit = l.dir === 'up'
-        ? (prev < l.v && px >= l.v * (1 + LEVEL_BUF))
-        : (prev > l.v && px <= l.v * (1 - LEVEL_BUF));
-      if (hit){ BREAKS.unshift({t: now, k: k, dir: l.dir, lvl: l.v, px: px}); dirty = true; }
+      const hit = brkEval(key, px, l.v, l.dir === 'up' ? ['up'] : ['down']);
+      if (hit && hit.length){
+        BREAKS.unshift({t: now, k: k, dir: hit[0], kind: 'lvl', ma: null, lvl: l.v, px: px});
+        dirty = true;
+      }
+    }
+    for (const m of brkMas(k)){         // 15m / 5m MA120 破位
+      const key = k + '|ma|' + m.tf;
+      live[key] = 1;
+      const hit = brkEval(key, px, m.v, ['up', 'down']);
+      if (hit) for (const dir of hit){
+        BREAKS.unshift({t: now, k: k, dir: dir, kind: 'ma', ma: m.tf, lvl: m.v, px: px});
+        dirty = true;
+      }
     }
   }
   for (const key in BRK_ST){ if (!live[key]) delete BRK_ST[key]; }
@@ -881,15 +885,19 @@ function brkRow(b){
   const d = new Date(b.t + 8 * 3600 * 1000);
   const tm = p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes());
   const dirCls = b.dir === 'up' ? 'up' : 'down';
-  const dirTxt = b.dir === 'up' ? '上穿压力' : '下穿支撑';
+  const isMa = b.kind === 'ma';
+  const dirTxt = isMa ? ((b.dir === 'up' ? '上穿 ' : '下穿 ') + b.ma + ' MA120')
+                      : (b.dir === 'up' ? '上穿压力' : '下穿支撑');
+  const lb1 = isMa ? '均线' : '关口';
+  const lb2 = isMa ? '距均线' : '距关口';
   const pctCls = dist == null ? '' : (dist > 0 ? 'up' : (dist < 0 ? 'down' : ''));
   return '<div class="brkrow' + on + '" data-k="' + esc(b.k) + '">' +
     '<div class="bl1"><span class="btk mono">' + esc(code(b.k)) + '</span>' +
       '<span class="bdir ' + dirCls + '">' + dirTxt + '</span></div>' +
     '<span class="btime mono">' + tm + '</span>' +
-    '<div class="bl2"><span><u>关口</u><b>' + esc(fmtLvl(b.lvl)) + '</b></span>' +
+    '<div class="bl2"><span><u>' + lb1 + '</u><b>' + esc(fmtLvl(b.lvl)) + '</b></span>' +
       '<span><u>现价</u><b>' + esc(fmtNum(px)) + '</b></span>' +
-      '<span class="bpct"><u>距关口</u><b class="' + pctCls + '">' +
+      '<span class="bpct"><u>' + lb2 + '</u><b class="' + pctCls + '">' +
         (dist == null ? '—' : fmtPct(dist)) + '</b></span></div>' +
     '</div>';
 }
@@ -899,10 +907,66 @@ function renderBreaks(){
   box.innerHTML = BREAKS.length ? BREAKS.map(brkRow).join('')
     : '<div class="empty">暂无关口破位</div>';
   const mt = $('brkmeta');
-  if (mt) mt.textContent = BREAKS.length ? '近 60 分钟 · ' + BREAKS.length + ' 条' : '实时比对 39 只';
+  if (mt) mt.textContent = BREAKS.length ? '近 60 分钟 · ' + BREAKS.length + ' 条'
+    : '实时比对 ' + SYMBOLS.length + ' 只';
+  sndScanBreaks();
   syncSel();
   placeK();
 }
+
+/* ================= 🔔 声音提醒（默认关，点击开启并解锁 Web Audio） ================= */
+let SND_ON = false, SND_AC = null;
+let SND_SEEN_BRK = new Set(), SND_SEEN_SIG = new Set();
+
+function sndBeep(){
+  if (!SND_AC) return;
+  try {
+    if (SND_AC.state === 'suspended') SND_AC.resume();
+    const t0 = SND_AC.currentTime + 0.01;
+    [[880, 0, 0.11], [1174.66, 0.12, 0.16]].forEach((it) => {
+      const o = SND_AC.createOscillator(), g = SND_AC.createGain();
+      o.type = 'sine'; o.frequency.value = it[0];
+      g.gain.setValueAtTime(0.0001, t0 + it[1]);
+      g.gain.exponentialRampToValueAtTime(0.22, t0 + it[1] + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + it[1] + it[2]);
+      o.connect(g); g.connect(SND_AC.destination);
+      o.start(t0 + it[1]); o.stop(t0 + it[1] + it[2] + 0.02);
+    });
+  } catch (e) {}
+}
+function sndScanBreaks(){
+  const cur = new Set(BREAKS);
+  let fresh = false;
+  for (const b of cur){ if (!SND_SEEN_BRK.has(b)) fresh = true; }
+  SND_SEEN_BRK = cur;
+  if (fresh && SND_ON) sndBeep();
+}
+function sndScanSigs(keys){
+  const cur = new Set(keys);
+  let fresh = false;
+  for (const k of cur){ if (!SND_SEEN_SIG.has(k)) fresh = true; }
+  SND_SEEN_SIG = cur;
+  if (fresh && SND_ON) sndBeep();
+}
+function sndPaint(){
+  const b = $('snd');
+  if (!b) return;
+  b.classList.toggle('on', SND_ON);
+  b.setAttribute('aria-pressed', SND_ON ? 'true' : 'false');
+}
+function sndToggle(){
+  if (SND_ON){ SND_ON = false; sndPaint(); return; }
+  const Ctor = window.AudioContext || window.webkitAudioContext;
+  if (!Ctor) return;
+  try {
+    if (!SND_AC) SND_AC = new Ctor();
+    if (SND_AC.state === 'suspended') SND_AC.resume();
+    SND_ON = true;
+    sndPaint();
+    sndBeep();                           // 开启时响一声确认，顺便解锁 iOS Safari
+  } catch (e) {}
+}
+$('snd').addEventListener('click', sndToggle);
 
 /* ================= 合约异动（浏览器本地快照推算 OI 变化） ================= */
 function snapLoad(){
@@ -1322,11 +1386,6 @@ async function getCloses15(k){
   return closes;
 }
 async function getBars(k, iv, count){
-  if (k.indexOf('okx:') === 0){
-    const b = await okxCandles(k, iv, count);
-    const out = b.slice(-count);
-    return out.length >= 30 ? out : null;
-  }
   const end = Date.now();
   const ms = BAR_MS[iv];
   const raw = await hlPost({type: 'candleSnapshot',
@@ -1382,10 +1441,12 @@ function renderSigs(){
   if (!near.length){
     box.innerHTML = '<div class="empty">暂时没有临近可开单的标的</div>';
     $('sigmeta').textContent = '信号 ' + hm(SIG.ts);
+    sndScanSigs([]);
     return;
   }
   box.innerHTML = near.map(sigRow).join('');
   $('sigmeta').textContent = '信号 ' + hm(SIG.ts) + ' · ' + near.length + ' 只';
+  sndScanSigs(near.map((r) => r.sym + '|' + r.dir));
   syncSel();
   if (typeof placeK === 'function') placeK();
 }
@@ -1402,8 +1463,10 @@ async function scanSignals(){
     try {
       const c15 = await getCloses15(k);
       if (!c15) throw new Error('no15');
-      const two = await Promise.all([getBars(k, '5m', 120), getBars(k, '1m', 90)]);
+      const two = await Promise.all([getBars(k, '5m', 400), getBars(k, '1m', 90)]);
       if (!two[0] || !two[1]) throw new Error('bars');
+      MA5_120[k] = sma(two[0].map((b) => b.c), 120);
+      if (MA5_120[k] > 0 && PX[k] && PX[k].px > 0) brkMaSeed(k, '5m', MA5_120[k], PX[k].px);
       const r = sigOf(k, c15, two[0], two[1]);
       if (r) rows.push(r);
     } catch (e) {}
@@ -1584,11 +1647,6 @@ function drawChart(){
   if (kn) kn.textContent = code(CH.sym) + ' · ' + CH.iv + ' · 虚线＝自动关口 · 白线＝现价';
 }
 async function chartCandles(sym, iv, count){
-  if (sym.indexOf('okx:') === 0){
-    const b = await okxCandles(sym, iv, count);
-    if (!b.length) throw new Error('empty');
-    return b.slice(-count);
-  }
   const end = Date.now(), ms = BAR_MS[iv];
   const raw = await hlPost({type: 'candleSnapshot',
     req: {coin: sym, interval: iv, startTime: end - ms * (count + 6), endTime: end}});
@@ -1834,11 +1892,11 @@ setInterval(tick, 1000);
   renderBoard();                        // 老缓存先秒出（若有）
   renderBreaks();
   tick();
-  const errs = await fetchPrices();     // 首屏：metaAndAssetCtxs（crypto + xyz）+ OKX
+  const errs = await fetchPrices();     // 首屏：metaAndAssetCtxs（crypto + xyz）
   PERF.priceMs = performance.now() - BOOT_T0;
   checkBreaks();
   snapKeep();
-  renderBoard();                        // 39 只现价/涨跌/费率立刻亮出
+  renderBoard();                        // 38 只现价/涨跌/费率立刻亮出
   renderDerivs();
   fetchEqn();
   fetchFng();

@@ -1464,9 +1464,11 @@ async function scanSignals(){
       const c15 = await getCloses15(k);
       if (!c15) throw new Error('no15');
       const two = await Promise.all([getBars(k, '5m', 400), getBars(k, '1m', 90)]);
+      if (two[0]){
+        MA5_120[k] = sma(two[0].map((b) => b.c), 120);
+        if (MA5_120[k] > 0 && PX[k] && PX[k].px > 0) brkMaSeed(k, '5m', MA5_120[k], PX[k].px);
+      }
       if (!two[0] || !two[1]) throw new Error('bars');
-      MA5_120[k] = sma(two[0].map((b) => b.c), 120);
-      if (MA5_120[k] > 0 && PX[k] && PX[k].px > 0) brkMaSeed(k, '5m', MA5_120[k], PX[k].px);
       const r = sigOf(k, c15, two[0], two[1]);
       if (r) rows.push(r);
     } catch (e) {}
@@ -1888,7 +1890,10 @@ setInterval(tick, 1000);
   snapLoad();
   brkLoad();
   const savedLv = jload(LS_LV, null);
-  if (savedLv && typeof savedLv === 'object'){ for (const k in savedLv) LV[k] = savedLv[k]; }
+  if (savedLv && typeof savedLv === 'object'){
+    const pool = new Set(SYMBOLS.map((s) => s.k));       // 池外旧标的（如已移除的）不再载入
+    for (const k in savedLv){ if (pool.has(k)) LV[k] = savedLv[k]; }
+  }
   renderBoard();                        // 老缓存先秒出（若有）
   renderBreaks();
   tick();

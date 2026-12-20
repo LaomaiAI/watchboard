@@ -81,7 +81,7 @@ main{padding:0 10px calc(18px + env(safe-area-inset-bottom))}
 .brkrow.on{background:var(--panel2)}
 .brkrow.on::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:2px;
   border-radius:1px;background:var(--amber)}
-.brkrow .bl1{display:flex;align-items:center;gap:8px;min-width:0}
+.brkrow .bl1{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap;row-gap:2px}
 .brkrow .btk{font-size:15px;font-weight:500;letter-spacing:.03em;color:var(--ink);white-space:nowrap}
 .brkrow .bdir{display:inline-block;padding:1px 6px;border-radius:5px;font-size:11.5px;
   letter-spacing:.03em;border:1px solid;white-space:nowrap;line-height:1.5}
@@ -886,8 +886,8 @@ function brkRow(b){
   const tm = p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes());
   const dirCls = b.dir === 'up' ? 'up' : 'down';
   const isMa = b.kind === 'ma';
-  const dirTxt = isMa ? ((b.dir === 'up' ? '上穿 ' : '下穿 ') + b.ma + ' MA120')
-                      : (b.dir === 'up' ? '上穿压力' : '下穿支撑');
+  const dirTxt = isMa ? ((b.dir === 'up' ? '偏多｜上穿 ' : '偏空｜下穿 ') + b.ma + ' MA120')
+                      : (b.dir === 'up' ? '偏多｜上穿压力' : '偏空｜下穿支撑');
   const lb1 = isMa ? '均线' : '关口';
   const lb2 = isMa ? '距均线' : '距关口';
   const pctCls = dist == null ? '' : (dist > 0 ? 'up' : (dist < 0 ? 'down' : ''));
